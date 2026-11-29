@@ -1,3 +1,37 @@
 <resources>
     <string name="app_name">ysocial</string>
+    <string name="edit_profile">Edit profile</string>
+    <string name="changelog">Changelog</string>
+    <string name="settings">Settings</string>
+    <string name="avatar">Profile picture</string>
+    <string name="joined">Joined %1$s</string>
+    <string name="tab_posts">Posts</string>
+    <string name="tab_replies">Replies</string>
+    <string name="tab_reposts">Reposts</string>
+    <string name="no_posts">No posts yet.</string>
+    <string name="no_replies">No replies yet.</string>
+    <string name="no_reposts">No reposts yet.</string>
+    <string name="followers">followers</string>
+    <string name="following">following</string>
+    <plurals name="posts">
+        <item quantity="one">post</item>
+        <item quantity="other">posts</item>
+    </plurals>
+    <string name="reposted">reposted</string>
+    <string name="like">Like</string>
+    <string name="reply">Reply</string>
+    <string name="repost">Repost</string>
+    <string name="just_now">now</string>
+    <plurals name="minutes_ago">
+        <item quantity="one">a minute ago</item>
+        <item quantity="other">%d minutes ago</item>
+    </plurals>
+    <plurals name="hours_ago">
+        <item quantity="one">an hour ago</item>
+        <item quantity="other">%d hours ago</item>
+    </plurals>
+    <plurals name="days_ago">
+        <item quantity="one">a day ago</item>
+        <item quantity="other">%d days ago</item>
+    </plurals>
 </resources>
