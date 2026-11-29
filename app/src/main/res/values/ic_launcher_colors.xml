@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand green from the web app icon (web/public/fullfav.png). -->
+    <color name="ic_launcher_background">#16DB65</color>
+    <!-- Seasonal hats have a transparent band, so they sit on white like the web favicon. -->
+    <color name="ic_launcher_seasonal_background">#FFFFFF</color>
+</resources>
