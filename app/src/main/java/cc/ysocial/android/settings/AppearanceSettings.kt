@@ -1,21 +1,13 @@
-package cc.ysocial.android
+package cc.ysocial.android.settings
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.annotation.StringRes
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
-
-/** Same choices as the web's theme selector. */
-enum class ThemeMode(@StringRes val label: Int) {
-    System(R.string.theme_system),
-    Light(R.string.theme_light),
-    Dark(R.string.theme_dark),
-}
 
 /**
  * The Appearance settings, saved on the device so they survive restarts. The values are Compose

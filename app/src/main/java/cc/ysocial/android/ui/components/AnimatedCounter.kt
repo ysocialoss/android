@@ -1,4 +1,4 @@
-package cc.ysocial.android
+package cc.ysocial.android.ui.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
