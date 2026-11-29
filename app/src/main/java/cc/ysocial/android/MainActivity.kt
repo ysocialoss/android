@@ -30,7 +30,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
@@ -38,6 +37,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -117,7 +117,6 @@ enum class BottomNavTab(
 ) {
     Home("Home", Icons.Filled.Home),
     Messages("Messages", Icons.Filled.Email),
-    Post("Post", Icons.Filled.Add),
     Activity("Activity", Icons.Filled.Favorite),
     Profile("Profile", Icons.Filled.Person),
 }
@@ -126,6 +125,7 @@ enum class BottomNavTab(
 fun MainScreen(
     modifier: Modifier = Modifier,
     appearance: AppearanceSettings = rememberPreviewAppearance(),
+    onNewPostClick: () -> Unit = {},
 ) {
     val tabs = BottomNavTab.entries
     val pagerState = rememberPagerState(pageCount = { tabs.size })
@@ -135,6 +135,15 @@ fun MainScreen(
     Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
+            // Writing a post is a pen button, not a nav tab.
+            floatingActionButton = {
+                FloatingActionButton(onClick = onNewPostClick) {
+                    Icon(
+                        imageVector = Icons.Filled.Edit,
+                        contentDescription = stringResource(R.string.new_post),
+                    )
+                }
+            },
             bottomBar = {
                 NavigationBar {
                     tabs.forEach { tab ->
@@ -164,7 +173,6 @@ fun MainScreen(
                     when (tabs[page]) {
                         BottomNavTab.Home -> Greeting(name = "whz")
                         BottomNavTab.Messages -> PlaceholderScreen(title = BottomNavTab.Messages.label)
-                        BottomNavTab.Post -> PlaceholderScreen(title = BottomNavTab.Post.label)
                         BottomNavTab.Activity -> PlaceholderScreen(title = BottomNavTab.Activity.label)
                         BottomNavTab.Profile -> ProfileScreen(onSettingsClick = { settingsOpen = true })
                     }

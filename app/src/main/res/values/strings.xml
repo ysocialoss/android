@@ -1,6 +1,7 @@
 <resources>
     <string name="app_name">ysocial</string>
     <string name="edit_profile">Edit profile</string>
+    <string name="new_post">New post</string>
     <string name="changelog">Changelog</string>
     <string name="settings">Settings</string>
     <string name="back">Back</string>
