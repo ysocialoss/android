@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -29,14 +30,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -50,8 +43,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -59,9 +52,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -75,13 +67,14 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.os.ConfigurationCompat
 import cc.ysocial.android.ui.theme.YsocialTheme
+import com.composables.icons.lucide.R as LucideR
 import java.text.NumberFormat
-import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.GregorianCalendar
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 // Same scrims enableEdgeToEdge() uses by default for 3-button navigation.
 private val LightNavScrim = android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
@@ -113,12 +106,13 @@ class MainActivity : ComponentActivity() {
 
 enum class BottomNavTab(
     val label: String,
-    val icon: ImageVector,
+    // Same Lucide icons as the web's navigation (web/src/components/layout/navigation.ts).
+    @DrawableRes val icon: Int,
 ) {
-    Home("Home", Icons.Filled.Home),
-    Messages("Messages", Icons.Filled.Email),
-    Activity("Activity", Icons.Filled.Favorite),
-    Profile("Profile", Icons.Filled.Person),
+    Home("Home", LucideR.drawable.lucide_ic_house),
+    Messages("Messages", LucideR.drawable.lucide_ic_mail),
+    Activity("Activity", LucideR.drawable.lucide_ic_heart),
+    Profile("Profile", LucideR.drawable.lucide_ic_user_round),
 }
 
 @Composable
@@ -139,7 +133,7 @@ fun MainScreen(
             floatingActionButton = {
                 FloatingActionButton(onClick = onNewPostClick) {
                     Icon(
-                        imageVector = Icons.Filled.Edit,
+                        painter = painterResource(LucideR.drawable.lucide_ic_pen),
                         contentDescription = stringResource(R.string.new_post),
                     )
                 }
@@ -150,7 +144,7 @@ fun MainScreen(
                         NavigationBarItem(
                             selected = pagerState.currentPage == tab.ordinal,
                             onClick = { scope.launch { pagerState.animateScrollToPage(tab.ordinal) } },
-                            icon = { Icon(imageVector = tab.icon, contentDescription = tab.label) },
+                            icon = { Icon(painter = painterResource(tab.icon), contentDescription = tab.label) },
                             label = { Text(text = tab.label) },
                         )
                     }
@@ -220,19 +214,19 @@ fun ProfileScreen(
                 Row(modifier = Modifier.align(Alignment.End).padding(end = 4.dp)) {
                     IconButton(onClick = onEditProfileClick) {
                         Icon(
-                            imageVector = Icons.Filled.Edit,
+                            painter = painterResource(LucideR.drawable.lucide_ic_pen),
                             contentDescription = stringResource(R.string.edit_profile),
                         )
                     }
                     IconButton(onClick = onChangelogClick) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_changelog),
+                            painter = painterResource(LucideR.drawable.lucide_ic_megaphone),
                             contentDescription = stringResource(R.string.changelog),
                         )
                     }
                     IconButton(onClick = onSettingsClick) {
                         Icon(
-                            imageVector = Icons.Filled.Settings,
+                            painter = painterResource(LucideR.drawable.lucide_ic_settings),
                             contentDescription = stringResource(R.string.settings),
                         )
                     }
@@ -439,7 +433,7 @@ fun JoinedLabel(joined: Date, modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(
-            imageVector = Icons.Filled.DateRange,
+            painter = painterResource(LucideR.drawable.lucide_ic_calendar_days),
             contentDescription = null,
             tint = color,
             modifier = Modifier.size(14.dp),
@@ -499,7 +493,7 @@ fun DefaultAvatar(modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = Icons.Filled.Person,
+            painter = painterResource(LucideR.drawable.lucide_ic_user_round),
             contentDescription = stringResource(R.string.avatar),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.fillMaxSize(0.6f),

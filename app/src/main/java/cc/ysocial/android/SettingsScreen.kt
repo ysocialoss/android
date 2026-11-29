@@ -29,12 +29,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -56,8 +50,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -72,20 +64,21 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import cc.ysocial.android.ui.theme.YsocialTheme
+import com.composables.icons.lucide.R as LucideR
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
 
 /** Same sections, in the same order, as the web's account settings. */
 enum class SettingsSection(
     @StringRes val title: Int,
-    val icon: ImageVector? = null,
-    @DrawableRes val iconRes: Int? = null,
+    // Same Lucide icons as the web's settings sections.
+    @DrawableRes val icon: Int,
 ) {
-    Account(R.string.settings_account, icon = Icons.Filled.Person),
-    Appearance(R.string.settings_appearance, iconRes = R.drawable.ic_palette),
-    Connections(R.string.settings_connections, iconRes = R.drawable.ic_link),
-    Notifications(R.string.settings_notifications, icon = Icons.Filled.Notifications),
-    Privacy(R.string.settings_privacy, icon = Icons.Filled.Lock),
+    Account(R.string.settings_account, LucideR.drawable.lucide_ic_user),
+    Appearance(R.string.settings_appearance, LucideR.drawable.lucide_ic_palette),
+    Connections(R.string.settings_connections, LucideR.drawable.lucide_ic_link_2),
+    Notifications(R.string.settings_notifications, LucideR.drawable.lucide_ic_bell),
+    Privacy(R.string.settings_privacy, LucideR.drawable.lucide_ic_shield_check),
 }
 
 /**
@@ -182,7 +175,7 @@ private fun SettingsPage(
             ) {
                 IconButton(onClick = onBack) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        painter = painterResource(LucideR.drawable.lucide_ic_arrow_left),
                         contentDescription = stringResource(R.string.back),
                     )
                 }
@@ -210,8 +203,7 @@ fun SettingsScreen(
             SettingsSection.entries.forEach { section ->
                 SettingsRow(
                     title = stringResource(section.title),
-                    icon = section.icon?.let { rememberVectorPainter(it) }
-                        ?: painterResource(section.iconRes!!),
+                    icon = painterResource(section.icon),
                     onClick = { onSectionClick(section) },
                 )
             }
@@ -356,7 +348,7 @@ private fun SettingsRow(title: String, icon: Painter, onClick: () -> Unit) {
         leadingContent = { Icon(painter = icon, contentDescription = null) },
         trailingContent = {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                painter = painterResource(LucideR.drawable.lucide_ic_chevron_right),
                 contentDescription = null,
             )
         },

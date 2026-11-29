@@ -11,9 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,7 +27,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -43,6 +39,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import cc.ysocial.android.ui.theme.LikeRed
 import cc.ysocial.android.ui.theme.RepostGreen
+import com.composables.icons.lucide.R as LucideR
 
 data class PostAuthor(val displayName: String, val handle: String)
 
@@ -190,7 +187,7 @@ private fun RepostHeader(by: PostAuthor) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(
-            painter = painterResource(R.drawable.ic_repost),
+            painter = painterResource(LucideR.drawable.lucide_ic_repeat_2),
             contentDescription = null,
             tint = color,
             modifier = Modifier.size(14.dp),
@@ -223,7 +220,8 @@ private fun PostActions(post: Post, modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         PostAction(
-            icon = rememberVectorPainter(if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder),
+            // Lucide's heart, filled when liked like the web (Lucide ships outlines only).
+            icon = painterResource(if (liked) R.drawable.ic_heart_filled else LucideR.drawable.lucide_ic_heart),
             label = stringResource(R.string.like),
             count = post.likes + delta(post.liked, liked),
             active = liked,
@@ -231,12 +229,12 @@ private fun PostActions(post: Post, modifier: Modifier = Modifier) {
             onClick = { liked = !liked },
         )
         PostAction(
-            icon = painterResource(R.drawable.ic_reply),
+            icon = painterResource(LucideR.drawable.lucide_ic_message_circle),
             label = stringResource(R.string.reply),
             count = post.replies,
         )
         PostAction(
-            icon = painterResource(R.drawable.ic_repost),
+            icon = painterResource(LucideR.drawable.lucide_ic_repeat_2),
             label = stringResource(R.string.repost),
             count = post.reposts + delta(post.reposted, reposted),
             active = reposted,
