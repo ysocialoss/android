@@ -25,7 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.tooling.preview.Preview
-import cc.ysocial.android.home.Greeting
+import cc.ysocial.android.home.HomeScreen
 import cc.ysocial.android.profile.ProfileScreen
 import cc.ysocial.android.settings.AppearanceSettings
 import cc.ysocial.android.settings.SettingsOverlay
@@ -75,7 +75,7 @@ fun MainScreen(
                 ) { page ->
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         when (tabs[page]) {
-                            BottomNavTab.Home -> Greeting(name = "whz")
+                            BottomNavTab.Home -> HomeScreen(compact = navScroll.compact)
                             BottomNavTab.Messages -> PlaceholderScreen(title = BottomNavTab.Messages.label)
                             BottomNavTab.Activity -> PlaceholderScreen(title = BottomNavTab.Activity.label)
                             BottomNavTab.Profile -> ProfileScreen(onSettingsClick = { settingsOpen = true })
