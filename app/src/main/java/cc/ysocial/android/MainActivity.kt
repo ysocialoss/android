@@ -225,12 +225,6 @@ fun ProfileScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (bio.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(text = bio, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    JoinedLabel(joined = joined)
                     Spacer(modifier = Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         ProfileStat(
@@ -248,6 +242,12 @@ fun ProfileScreen(
                             label = pluralStringResource(R.plurals.posts, postCount),
                         )
                     }
+                    if (bio.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(text = bio, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    JoinedLabel(joined = joined)
                 }
             }
         }
