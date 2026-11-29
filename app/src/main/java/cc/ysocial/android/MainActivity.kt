@@ -2,6 +2,7 @@ package cc.ysocial.android
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.StringRes
@@ -47,9 +48,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,13 +83,29 @@ import java.util.Date
 import java.util.GregorianCalendar
 import java.util.Locale
 
+// Same scrims enableEdgeToEdge() uses by default for 3-button navigation.
+private val LightNavScrim = android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
+private val DarkNavScrim = android.graphics.Color.argb(0x80, 0x1b, 0x1b, 0x1b)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        val appearance = AppearanceSettings(applicationContext)
         setContent {
-            YsocialTheme {
-                MainScreen()
+            val dark = appearance.isDark()
+            // Status and nav bar icons follow the app's theme, not the system's.
+            DisposableEffect(dark) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(
+                        android.graphics.Color.TRANSPARENT,
+                        android.graphics.Color.TRANSPARENT,
+                    ) { dark },
+                    navigationBarStyle = SystemBarStyle.auto(LightNavScrim, DarkNavScrim) { dark },
+                )
+                onDispose {}
+            }
+            YsocialTheme(darkTheme = dark, oledBlack = appearance.oledDark) {
+                MainScreen(appearance = appearance)
             }
         }
     }
@@ -101,50 +123,66 @@ enum class BottomNavTab(
 }
 
 @Composable
-fun MainScreen(modifier: Modifier = Modifier) {
+fun MainScreen(
+    modifier: Modifier = Modifier,
+    appearance: AppearanceSettings = rememberPreviewAppearance(),
+) {
     val tabs = BottomNavTab.entries
     val pagerState = rememberPagerState(pageCount = { tabs.size })
     val scope = rememberCoroutineScope()
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        bottomBar = {
-            NavigationBar {
-                tabs.forEach { tab ->
-                    NavigationBarItem(
-                        selected = pagerState.currentPage == tab.ordinal,
-                        onClick = { scope.launch { pagerState.animateScrollToPage(tab.ordinal) } },
-                        icon = { Icon(imageVector = tab.icon, contentDescription = tab.label) },
-                        label = { Text(text = tab.label) },
-                    )
+    Box(modifier = modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            bottomBar = {
+                NavigationBar {
+                    tabs.forEach { tab ->
+                        NavigationBarItem(
+                            selected = pagerState.currentPage == tab.ordinal,
+                            onClick = { scope.launch { pagerState.animateScrollToPage(tab.ordinal) } },
+                            icon = { Icon(imageVector = tab.icon, contentDescription = tab.label) },
+                            label = { Text(text = tab.label) },
+                        )
+                    }
                 }
-            }
-        },
-    ) { innerPadding ->
-        // Swipe between the nav bar's screens. The profile's own tab pager is nested inside;
-        // swiping past its first tab hands the gesture back to this pager.
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            // Keep the screens next to the current one built, so swiping onto the profile doesn't
-            // have to compose it during the gesture.
-            beyondViewportPageCount = 1,
-            key = { tabs[it] },
-        ) { page ->
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                when (tabs[page]) {
-                    BottomNavTab.Home -> Greeting(name = "whz")
-                    BottomNavTab.Messages -> PlaceholderScreen(title = BottomNavTab.Messages.label)
-                    BottomNavTab.Post -> PlaceholderScreen(title = BottomNavTab.Post.label)
-                    BottomNavTab.Activity -> PlaceholderScreen(title = BottomNavTab.Activity.label)
-                    BottomNavTab.Profile -> ProfileScreen()
+            },
+        ) { innerPadding ->
+            // Swipe between the nav bar's screens. The profile's own tab pager is nested inside;
+            // swiping past its first tab hands the gesture back to this pager.
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                // Keep the screens next to the current one built, so swiping onto the profile doesn't
+                // have to compose it during the gesture.
+                beyondViewportPageCount = 1,
+                key = { tabs[it] },
+            ) { page ->
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    when (tabs[page]) {
+                        BottomNavTab.Home -> Greeting(name = "whz")
+                        BottomNavTab.Messages -> PlaceholderScreen(title = BottomNavTab.Messages.label)
+                        BottomNavTab.Post -> PlaceholderScreen(title = BottomNavTab.Post.label)
+                        BottomNavTab.Activity -> PlaceholderScreen(title = BottomNavTab.Activity.label)
+                        BottomNavTab.Profile -> ProfileScreen(onSettingsClick = { settingsOpen = true })
+                    }
                 }
             }
         }
+        // Settings covers the whole app, nav bar included.
+        SettingsOverlay(
+            visible = settingsOpen,
+            onClose = { settingsOpen = false },
+            appearance = appearance,
+        )
     }
 }
+
+/** For previews, which have no activity to create the real settings. */
+@Composable
+private fun rememberPreviewAppearance(): AppearanceSettings = remember { AppearanceSettings.inMemory() }
 
 @Composable
 fun ProfileScreen(
