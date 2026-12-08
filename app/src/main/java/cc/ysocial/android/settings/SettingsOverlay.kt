@@ -31,6 +31,7 @@ fun SettingsOverlay(
     visible: Boolean,
     onClose: () -> Unit,
     appearance: AppearanceSettings,
+    onSignOut: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     var section by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
@@ -77,6 +78,7 @@ fun SettingsOverlay(
     ) {
         SettingsScreen(
             onClose = onClose,
+            onSignOut = onSignOut,
             onSectionClick = {
                 scope.launch { sectionBack.snapTo(0f) }
                 lastSection = it

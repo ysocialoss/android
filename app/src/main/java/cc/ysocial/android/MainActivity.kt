@@ -1,14 +1,58 @@
 package cc.ysocial.android
 
+import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import cc.ysocial.android.auth.AcceptTermsScreen
+import cc.ysocial.android.auth.AuthLoadingScreen
+import cc.ysocial.android.auth.AuthState
+import cc.ysocial.android.auth.OnboardingScreen
+import cc.ysocial.android.auth.SessionController
+import cc.ysocial.android.auth.SignedOutProfileScreen
+import cc.ysocial.android.auth.UnreachableScreen
+import cc.ysocial.android.home.HomeFeedController
+import cc.ysocial.android.home.HomeFeedScreen
 import cc.ysocial.android.navigation.MainScreen
+import cc.ysocial.android.post.LocalPostInteractions
+import cc.ysocial.android.post.PostInteractions
+import cc.ysocial.android.post.LocalOpenPost
+import cc.ysocial.android.post.PostScreen
+import cc.ysocial.android.post.LocalReplyHandler
+import cc.ysocial.android.post.Post
+import cc.ysocial.shared.api.PostsApi
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.toMutableStateList
+import cc.ysocial.android.realtime.RealtimeController
+import cc.ysocial.android.dm.DmController
+import cc.ysocial.android.dm.DmSettingsScreen
+import cc.ysocial.android.dm.MessagesAccess
+import cc.ysocial.android.dm.MessagesScreen
+import cc.ysocial.android.dm.ThreadScreen
+import cc.ysocial.android.post.SignInPromptDialog
+import cc.ysocial.android.post.interactionErrorMessage
+import cc.ysocial.shared.network.ApiError
+import cc.ysocial.android.navigation.SignedInAccount
+import cc.ysocial.android.profile.AccountProfileScreen
+import cc.ysocial.shared.api.ProfilesApi
 import cc.ysocial.android.settings.AppearanceSettings
 import cc.ysocial.android.settings.isDark
 import cc.ysocial.android.ui.theme.YsocialTheme
@@ -21,6 +65,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val appearance = AppearanceSettings(applicationContext)
+        val session = (application as YsocialApp).session
+        // Started by the sign-in redirect while the app wasn't running.
+        if (savedInstanceState == null) handleRedirect(intent)
         setContent {
             val dark = appearance.isDark()
             // Status and nav bar icons follow the app's theme, not the system's.
@@ -35,8 +82,194 @@ class MainActivity : ComponentActivity() {
                 onDispose {}
             }
             YsocialTheme(darkTheme = dark, oledBlack = appearance.oledDark) {
-                MainScreen(appearance = appearance)
+                val app = application as YsocialApp
+                AuthGate(
+                    session = session,
+                    profiles = app.profiles,
+                    homeFeed = app.homeFeed,
+                    interactions = app.postInteractions,
+                    realtime = app.realtime,
+                    dm = app.dm,
+                    posts = app.posts,
+                    appearance = appearance,
+                )
             }
+        }
+    }
+
+    // singleTask: the sign-in redirect comes back to this activity and closes the Custom Tab.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleRedirect(intent)
+    }
+
+    private fun handleRedirect(intent: Intent?) {
+        val uri = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data ?: return
+        (application as YsocialApp).session.handleRedirect(uri)
+    }
+}
+
+/**
+ * The app, with sign-in steps laid over it. The main screen stays composed underneath, so the
+ * selected tab survives signing in and out. Signed out, the app stays usable and the Profile tab
+ * offers sign-in.
+ */
+@Composable
+private fun AuthGate(
+    session: SessionController,
+    profiles: ProfilesApi,
+    homeFeed: HomeFeedController,
+    interactions: PostInteractions,
+    realtime: RealtimeController,
+    dm: DmController,
+    posts: PostsApi,
+    appearance: AppearanceSettings,
+) {
+    val context = LocalContext.current
+    val state = session.state
+    val active = (state as? AuthState.Active)?.session
+    val account = active?.let {
+        SignedInAccount(
+            displayName = it.user.displayName,
+            handle = it.user.handle,
+            pronouns = it.user.pronouns,
+            avatarUrl = it.user.avatarUrl,
+        )
+    }
+    // Likes, reposts and what's visible depend on who is looking: reload when that changes. Not
+    // while the session is still being read, so the start doesn't load the feed twice.
+    val viewerKnown = state !is AuthState.Loading
+    LaunchedEffect(account?.handle, viewerKnown) { if (viewerKnown) homeFeed.refresh() }
+    // The streams are filtered for the viewer; DMs need an approved, unbanned account.
+    val dmAllowed = active != null && !active.pendingApproval && active.ban == null
+    LaunchedEffect(account?.handle, dmAllowed, viewerKnown) {
+        if (viewerKnown) realtime.viewerChanged(dmAllowed)
+    }
+    val dmUserId = if (dmAllowed) active?.user?.id else null
+    LaunchedEffect(dmUserId, viewerKnown) { if (viewerKnown) dm.viewerChanged(dmUserId) }
+    val messagesAccess = when {
+        active == null -> MessagesAccess.SignedOut
+        !dmAllowed -> MessagesAccess.Waitlisted
+        else -> MessagesAccess.Allowed
+    }
+    // Failed likes and reposts are undone in place; say why in a toast.
+    var actionError by remember { mutableStateOf<ApiError?>(null) }
+    DisposableEffect(interactions) {
+        interactions.onError = { actionError = it }
+        onDispose { interactions.onError = {} }
+    }
+    actionError?.let { error ->
+        val message = interactionErrorMessage(error)
+        LaunchedEffect(error) {
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            actionError = null
+        }
+    }
+    // Open post views, newest on top; back closes the top one. "r:" marks one opened to reply.
+    val postStack = rememberSaveable(saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() })) {
+        mutableStateListOf<String>()
+    }
+    val openPost: (String) -> Unit = { id -> if (postStack.lastOrNull()?.removePrefix("r:") != id) postStack.add(id) }
+    // Outside a post view, the reply button opens the post's view ready to reply.
+    val replyTo: (Post) -> Unit = { post ->
+        if (!interactions.canReply) interactions.promptSignIn() else postStack.add("r:" + post.id)
+    }
+    Box(modifier = Modifier.fillMaxSize()) {
+        CompositionLocalProvider(
+            LocalPostInteractions provides interactions,
+            LocalOpenPost provides openPost,
+            LocalReplyHandler provides replyTo,
+        ) {
+            MainScreen(
+                appearance = appearance,
+                account = account,
+                homeContent = { compact -> HomeFeedScreen(controller = homeFeed, compact = compact) },
+                messagesContent = {
+                    MessagesScreen(controller = dm, access = messagesAccess, onSignIn = { session.signIn(context) })
+                },
+                onSignOut = if (active != null) session::signOut else null,
+                profileContent = { openSettings ->
+                    if (account != null) {
+                        AccountProfileScreen(account = account, api = profiles, onSettingsClick = openSettings)
+                    } else {
+                        SignedOutProfileScreen(
+                            error = (state as? AuthState.SignedOut)?.error,
+                            onSignIn = { session.signIn(context) },
+                            onSettingsClick = openSettings,
+                        )
+                    }
+                },
+            )
+        }
+        CompositionLocalProvider(
+            LocalPostInteractions provides interactions,
+            LocalOpenPost provides openPost,
+            LocalReplyHandler provides replyTo,
+        ) {
+            // Keyed by position, so each stacked view keeps its own scroll and loaded thread.
+            postStack.forEachIndexed { index, entry ->
+                key(index, entry) {
+                    if (index == postStack.lastIndex) {
+                        PostScreen(
+                            postId = entry.removePrefix("r:"),
+                            api = posts,
+                            focusReply = entry.startsWith("r:"),
+                            onBack = { postStack.removeAt(postStack.lastIndex) },
+                        )
+                    }
+                }
+            }
+        }
+        // An open chat covers the tabs.
+        val dmSession = dm.session
+        val dmDevice = dm.ready?.device
+        val openChat = dm.openConversationId
+        val dmReady = dm.ready
+        if (dm.settingsOpen && dmReady != null) {
+            DmSettingsScreen(dm = dm, ready = dmReady, onBack = dm::closeSettings)
+        }
+        if (openChat != null && dmSession != null && dmDevice != null) {
+            ThreadScreen(
+                dm = dm,
+                session = dmSession,
+                device = dmDevice,
+                conversationId = openChat,
+                onTyping = realtime::typing,
+            )
+        }
+        if (interactions.signInPrompt) {
+            SignInPromptDialog(
+                onSignIn = {
+                    interactions.dismissSignInPrompt()
+                    session.signIn(context)
+                },
+                onDismiss = interactions::dismissSignInPrompt,
+            )
+        }
+        when (state) {
+            AuthState.Loading -> AuthLoadingScreen()
+            is AuthState.Unreachable -> UnreachableScreen(
+                error = state.error,
+                onRetry = session::refresh,
+                onSignOut = session::signOut,
+            )
+            is AuthState.Onboarding -> OnboardingScreen(
+                suggestedHandle = state.session.suggestedHandle,
+                suggestedDisplayName = state.session.suggestedDisplayName,
+                busy = session.busy,
+                error = session.actionError,
+                onSubmit = session::onboard,
+                onSignOut = session::signOut,
+            )
+            is AuthState.Active -> if (state.session.termsCurrent == false) {
+                AcceptTermsScreen(
+                    busy = session.busy,
+                    error = session.actionError,
+                    onAccept = { session.acceptTerms(state.session.termsVersion) },
+                    onSignOut = session::signOut,
+                )
+            }
+            is AuthState.SignedOut -> Unit
         }
     }
 }

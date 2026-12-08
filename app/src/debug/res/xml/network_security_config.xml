@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Debug only: plain HTTP to a local API, via `adb reverse` (localhost) or the PC's LAN address
+    set as ysocial.apiUrl in local.properties.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

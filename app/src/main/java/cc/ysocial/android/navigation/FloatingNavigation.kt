@@ -41,8 +41,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
+import cc.ysocial.android.BuildConfig
+import cc.ysocial.shared.network.MediaUrl
+import coil3.compose.AsyncImage
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -105,8 +107,8 @@ fun floatingNavPadding(): Dp {
     return max(EdgeGap, bottomInset) + NewPostSize + EdgeGap
 }
 
-/** Who's signed in, for the Profile tab. [avatar] is their picture, if they've set one. */
-data class NavProfile(val displayName: String, val handle: String, val avatar: Painter? = null)
+/** Who's signed in, for the Profile tab. [avatarUrl] is their picture (the API's), if they've set one. */
+data class NavProfile(val displayName: String, val handle: String, val avatarUrl: String? = null)
 
 /**
  * The web's ProgressiveBlur under the bar: content behind it blurs more towards the bottom edge
@@ -275,19 +277,19 @@ private fun NavAvatar(profile: NavProfile, label: String) {
             .semantics(mergeDescendants = true) { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        if (profile.avatar != null) {
-            Image(
-                painter = profile.avatar,
+        // The initials show until the picture loads, and stay if it can't be.
+        Text(
+            text = profile.displayName.trim().ifEmpty { profile.handle }.take(2),
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White,
+            modifier = Modifier.clearAndSetSemantics {},
+        )
+        MediaUrl.resolve(BuildConfig.API_URL, profile.avatarUrl)?.let { url ->
+            AsyncImage(
+                model = url,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            Text(
-                text = profile.displayName.trim().ifEmpty { profile.handle }.take(2),
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White,
-                modifier = Modifier.clearAndSetSemantics {},
             )
         }
         Box(modifier = Modifier.fillMaxSize().border(1.dp, Color.White.copy(alpha = 0.1f), shape))

@@ -1,0 +1,805 @@
+package cc.ysocial.android.dm
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import cc.ysocial.android.R
+import cc.ysocial.android.post.timeAgo
+import cc.ysocial.android.ui.components.UserAvatar
+import cc.ysocial.shared.dm.ConversationContext
+import cc.ysocial.shared.dm.DmMessage
+import cc.ysocial.shared.dm.DmPayload
+import cc.ysocial.shared.dm.DmSession
+import cc.ysocial.shared.dm.InviteStatus
+import cc.ysocial.shared.dm.LocalDevice
+import cc.ysocial.shared.dm.MessageFile
+import cc.ysocial.shared.dm.SystemEvent
+import com.composables.icons.lucide.R as LucideR
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Quick reactions, like the web client's. */
+private val reactionChoices = listOf("👍", "❤️", "😂", "🎉", "😮", "🙏", "👀")
+
+/** An open conversation, over the tabs. */
+@Composable
+fun ThreadScreen(
+    dm: DmController,
+    session: DmSession,
+    device: LocalDevice,
+    conversationId: String,
+    onTyping: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    val appContext = LocalContext.current
+    val thread = remember(conversationId, device.id) {
+        ThreadController(session, device, conversationId, scope, onSent = dm::loadConversations)
+    }
+    LaunchedEffect(thread) {
+        thread.load()
+        dm.changes.filter { it.id == null || it.id == conversationId }.collect { thread.onChanged(it.messageId) }
+    }
+    var infoOpen by rememberSaveable { mutableStateOf(false) }
+    var viewing by remember { mutableStateOf<MessageFile?>(null) }
+    var saving by remember { mutableStateOf<MessageFile?>(null) }
+    var actionsFor by remember { mutableStateOf<DmMessage?>(null) }
+    var saveError by remember { mutableStateOf<String?>(null) }
+
+    BackHandler {
+        when {
+            infoOpen -> infoOpen = false
+            else -> dm.close()
+        }
+    }
+
+    // Decrypted files are written only where the user chose to save them.
+    val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val file = saving ?: return@rememberLauncherForActivityResult
+        saving = null
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            try {
+                val bytes = thread.open(file)
+                withContext(Dispatchers.IO) {
+                    appContext.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                }
+                saveError = null
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Exception) {
+                saveError = dmErrorMessage(failure)
+            }
+        }
+    }
+    val media = remember(thread) {
+        MessageMedia(
+            thread = thread,
+            baseUrl = dm.baseUrl,
+            onSave = { file ->
+                saving = file
+                saveLauncher.launch(file.name)
+            },
+            onView = { viewing = it },
+        )
+    }
+    val context = thread.context
+    // New messages from someone end their typing indicator.
+    LaunchedEffect(thread.messages.lastOrNull()?.id) {
+        thread.messages.lastOrNull()?.let { dm.stopTyping(conversationId, it.senderId) }
+    }
+
+    Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+            ThreadHeader(context, onBack = dm::close, onInfo = { infoOpen = true })
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                when {
+                    thread.loading && context == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                    thread.error != null && context == null -> Column(
+                        modifier = Modifier.align(Alignment.Center).padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(thread.error.orEmpty(), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        OutlinedButton(onClick = thread::load) { Text(stringResource(R.string.retry)) }
+                    }
+                    context != null -> MessageList(
+                        thread = thread,
+                        context = context,
+                        typing = dm.typing[conversationId].orEmpty(),
+                        media = media,
+                        readReceipts = dm.preferences?.readReceipts != false,
+                        onActions = { actionsFor = it },
+                    )
+                }
+            }
+            saveError?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
+            }
+            if (context != null) {
+                ThreadFooter(thread, context, dm, onTyping = { onTyping(conversationId) }, onDeclined = dm::left)
+            }
+        }
+    }
+
+    actionsFor?.let { message ->
+        MessageActionsSheet(
+            message = message,
+            thread = thread,
+            own = message.senderId == thread.selfId,
+            canInteract = context?.let { it.inviteStatus == InviteStatus.Accepted || it.isGroup } ?: false,
+            onDismiss = { actionsFor = null },
+        )
+    }
+    viewing?.let { file ->
+        PhotoViewer(file, thread, onSave = { media.onSave(file) }, onDismiss = { viewing = null })
+    }
+    if (infoOpen && context != null) {
+        ConversationInfoScreen(thread, context, dm, onBack = { infoOpen = false })
+    }
+}
+
+@Composable
+private fun ThreadHeader(context: ConversationContext?, onBack: () -> Unit, onInfo: () -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth().height(56.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack) {
+            Icon(painterResource(LucideR.drawable.lucide_ic_arrow_left), stringResource(R.string.back))
+        }
+        if (context != null) {
+            Row(
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClick = onInfo).padding(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                UserAvatar(if (context.isGroup) null else context.peer.avatarUrl, Modifier.size(36.dp))
+                Spacer(Modifier.size(10.dp))
+                Column {
+                    Text(threadTitle(context), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        if (context.isGroup) stringResource(R.string.dm_member_count, context.members.size) else "@" + context.peer.handle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            IconButton(onClick = onInfo) {
+                Icon(painterResource(LucideR.drawable.lucide_ic_info), stringResource(R.string.dm_conversation_info))
+            }
+        }
+    }
+}
+
+fun threadTitle(context: ConversationContext): String =
+    context.name ?: if (context.isGroup) context.others.joinToString(", ") { it.displayName } else context.peer.displayName
+
+@Composable
+private fun MessageList(
+    thread: ThreadController,
+    context: ConversationContext,
+    typing: Set<String>,
+    media: MessageMedia,
+    readReceipts: Boolean,
+    onActions: (DmMessage) -> Unit,
+) {
+    val listState = rememberLazyListState()
+    // Newest at the bottom: the list is reversed, so index 0 is the newest.
+    val items = thread.messages.asReversed()
+    val newestId = thread.messages.lastOrNull()?.id
+    val pendingCount = thread.outgoing.size
+    val byId = remember(thread.messages) { thread.messages.associateBy { it.id } }
+    // Read receipts go under the viewer's newest message someone has read.
+    val seen = remember(thread.messages, readReceipts) {
+        if (!readReceipts) null else thread.messages.lastOrNull { message ->
+            message.senderId == thread.selfId && message.readBy.any { it.userId != thread.selfId }
+        }
+    }
+    LaunchedEffect(newestId, pendingCount) {
+        if (listState.firstVisibleItemIndex <= 2) listState.animateScrollToItem(0)
+    }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+            .filter { it >= listState.layoutInfo.totalItemsCount - 5 }
+            .collect { thread.loadOlder() }
+    }
+    LazyColumn(
+        state = listState,
+        reverseLayout = true,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (typing.isNotEmpty()) {
+            item(key = "typing") {
+                val name = context.nameOf(typing.first()) ?: stringResource(R.string.someone)
+                Text(
+                    stringResource(R.string.is_typing, name),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(4.dp),
+                )
+            }
+        }
+        items(thread.outgoing.asReversed(), key = { "out:" + it.id }) { message ->
+            OutgoingRow(message, thread)
+        }
+        items(items, key = { it.id }) { message ->
+            MessageRow(
+                message = message,
+                context = context,
+                own = message.senderId == thread.selfId,
+                showName = context.isGroup,
+                quoted = message.payload?.replyTo?.let { byId[it] },
+                media = media,
+                selfId = thread.selfId,
+                seen = if (message.id == seen?.id) seen.readBy.count { it.userId != thread.selfId } else 0,
+                onActions = { onActions(message) },
+            )
+        }
+        if (thread.loadingOlder) {
+            item(key = "older") {
+                Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(24.dp))
+                }
+            }
+        }
+        if (items.isEmpty() && thread.outgoing.isEmpty()) {
+            item(key = "empty") { Caption(stringResource(R.string.no_messages_yet), own = false, center = true) }
+        }
+        if (!thread.hasOlder) {
+            item(key = "e2e") {
+                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Icon(painterResource(LucideR.drawable.lucide_ic_lock), null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.size(6.dp))
+                    Text(stringResource(R.string.encrypted_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OutgoingRow(message: OutgoingMessage, thread: ThreadController) {
+    Column(horizontalAlignment = Alignment.End, modifier = Modifier.fillMaxWidth()) {
+        val preview = message.preview
+        val label = when {
+            preview.file != null -> (if (preview.file!!.isImage) stringResource(R.string.dm_photo) else preview.file!!.name)
+            preview.voice != null -> stringResource(R.string.dm_voice_message)
+            preview.gif != null -> "GIF"
+            preview.poll != null -> stringResource(R.string.dm_poll_label, preview.poll!!.title)
+            else -> null
+        }
+        label?.let { Bubble(AnnotatedString(it), own = true, faded = true, italic = true) }
+        if (preview.text.isNotBlank()) Bubble(AnnotatedString(preview.text), own = true, faded = true)
+        val failed = message.failed
+        when {
+            failed != null -> {
+                Text(stringResource(R.string.message_failed, failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                Row {
+                    TextButton(onClick = { thread.discard(message) }) { Text(stringResource(R.string.discard)) }
+                    TextButton(onClick = { thread.retry(message) }) { Text(stringResource(R.string.retry)) }
+                }
+            }
+            message.progress != null -> LinearProgressIndicator(
+                progress = { message.progress },
+                modifier = Modifier.widthIn(max = 160.dp).padding(vertical = 4.dp),
+            )
+            else -> Caption(stringResource(R.string.message_sending), own = true)
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MessageRow(
+    message: DmMessage,
+    context: ConversationContext,
+    own: Boolean,
+    showName: Boolean,
+    quoted: DmMessage?,
+    media: MessageMedia,
+    selfId: String,
+    seen: Int,
+    onActions: () -> Unit,
+) {
+    val system = message.system
+    if (system != null) {
+        Caption(systemText(system, context), own = false, center = true)
+        return
+    }
+    Column(
+        horizontalAlignment = if (own) Alignment.End else Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(enabled = message.payload != null, onClick = {}, onLongClick = onActions),
+    ) {
+        if (showName && !own) {
+            Text(
+                context.nameOf(message.senderId) ?: stringResource(R.string.someone),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 12.dp, top = 4.dp),
+            )
+        }
+        val payload = message.payload
+        if (payload == null) {
+            Bubble(AnnotatedString(stringResource(R.string.message_unreadable)), own = own, italic = true)
+        } else {
+            if (payload.replyTo != null) {
+                ReplyQuote(
+                    name = quoted?.let { context.nameOf(it.senderId) } ?: stringResource(R.string.someone),
+                    summary = quoted?.payload?.summary().orEmpty(),
+                    modifier = Modifier.widthIn(max = 260.dp),
+                )
+            }
+            MessageAttachments(message, payload, own, media, selfId)
+            if (payload.text.isNotBlank()) {
+                val linkColor = if (own) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
+                Bubble(linkedText(payload.text, linkColor), own = own, emojiOnly = isEmojiOnly(payload.text))
+            }
+        }
+        val reactions = message.reactions.groupingBy { it.emoji }.eachCount()
+        if (reactions.isNotEmpty()) {
+            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.clickable(onClick = onActions)) {
+                Text(
+                    reactions.entries.joinToString(" ") { (emoji, count) -> if (count > 1) "$emoji $count" else emoji },
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+        }
+        val time = timeAgo(message.createdAtMillis) + if (message.edited) " · " + stringResource(R.string.dm_edited) else ""
+        val receipt = when {
+            seen == 0 -> null
+            context.isGroup -> stringResource(R.string.dm_seen_by, seen)
+            else -> stringResource(R.string.dm_seen)
+        }
+        Caption(listOfNotNull(time, receipt).joinToString(" · "), own = own)
+    }
+}
+
+private fun isEmojiOnly(text: String): Boolean {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty() || trimmed.length > 16) return false
+    return trimmed.codePoints().allMatch { Character.getType(it) == Character.OTHER_SYMBOL.toInt() || it == 0x200D || it == 0xFE0F || Character.isSurrogate(it.toChar()) || (it in 0x1F3FB..0x1F3FF) || Character.isWhitespace(it) }
+}
+
+@Composable
+private fun systemText(event: SystemEvent, context: ConversationContext): String {
+    val actor = context.nameOf(event.actorId) ?: stringResource(R.string.someone)
+    val targets = event.targetIds.mapNotNull { context.nameOf(it) }.joinToString(", ")
+    return when (event.type) {
+        "created" -> stringResource(R.string.system_created, actor)
+        "added" -> if (targets.isEmpty()) stringResource(R.string.system_added, actor) else stringResource(R.string.dm_system_added_names, actor, targets)
+        "removed" -> if (targets.isEmpty()) stringResource(R.string.system_removed, actor) else stringResource(R.string.dm_system_removed_names, actor, targets)
+        "left" -> stringResource(R.string.system_left, actor)
+        "renamed" -> event.name?.let { stringResource(R.string.dm_system_renamed_to, actor, it) } ?: stringResource(R.string.system_renamed, actor)
+        "promoted" -> if (targets.isEmpty()) stringResource(R.string.system_role, actor) else stringResource(R.string.dm_system_promoted, actor, targets)
+        else -> stringResource(R.string.system_role, actor)
+    }
+}
+
+@Composable
+private fun Bubble(text: AnnotatedString, own: Boolean, faded: Boolean = false, italic: Boolean = false, emojiOnly: Boolean = false) {
+    if (emojiOnly) {
+        Text(text, fontSize = 40.sp, lineHeight = 46.sp, modifier = Modifier.padding(horizontal = 4.dp))
+        return
+    }
+    val background = if (own) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+    val foreground = if (own) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = if (faded) background.copy(alpha = 0.6f) else background,
+        modifier = Modifier.widthIn(max = 300.dp),
+    ) {
+        Text(
+            text = text,
+            color = foreground,
+            style = MaterialTheme.typography.bodyLarge,
+            fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+        )
+    }
+}
+
+@Composable
+private fun Caption(text: String, own: Boolean, center: Boolean = false) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = if (center) TextAlign.Center else if (own) TextAlign.End else TextAlign.Start,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+    )
+}
+
+/** Long press on a message: react, reply, copy, edit, delete. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MessageActionsSheet(message: DmMessage, thread: ThreadController, own: Boolean, canInteract: Boolean, onDismiss: () -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    val payload = message.payload ?: return
+    val mine = message.reactions.firstOrNull { it.userId == thread.selfId }?.emoji
+    var confirmDelete by remember { mutableStateOf(false) }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(bottom = 16.dp)) {
+            if (canInteract) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    reactionChoices.forEach { emoji ->
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(if (emoji == mine) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant)
+                                .clickable {
+                                    thread.react(message, emoji)
+                                    onDismiss()
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) { Text(emoji, fontSize = 22.sp) }
+                    }
+                }
+            }
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.dm_reply)) },
+                leadingContent = { Icon(painterResource(LucideR.drawable.lucide_ic_reply), null) },
+                modifier = Modifier.clickable {
+                    thread.stopEditing()
+                    thread.replyingTo = message
+                    onDismiss()
+                },
+            )
+            if (payload.text.isNotBlank()) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.dm_copy_text)) },
+                    leadingContent = { Icon(painterResource(LucideR.drawable.lucide_ic_copy), null) },
+                    modifier = Modifier.clickable {
+                        clipboard.setText(AnnotatedString(payload.text))
+                        onDismiss()
+                    },
+                )
+            }
+            if (own && payload.voice == null) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.dm_edit)) },
+                    leadingContent = { Icon(painterResource(LucideR.drawable.lucide_ic_pencil), null) },
+                    modifier = Modifier.clickable {
+                        thread.startEditing(message)
+                        onDismiss()
+                    },
+                )
+            }
+            if (own) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.dm_delete_for_everyone), color = MaterialTheme.colorScheme.error) },
+                    leadingContent = { Icon(painterResource(LucideR.drawable.lucide_ic_trash_2), null, tint = MaterialTheme.colorScheme.error) },
+                    modifier = Modifier.clickable { confirmDelete = true },
+                )
+            }
+        }
+    }
+    if (confirmDelete) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(stringResource(R.string.dm_delete_title)) },
+            text = { Text(stringResource(R.string.dm_delete_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    thread.delete(message)
+                    confirmDelete = false
+                    onDismiss()
+                }) { Text(stringResource(R.string.dm_delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+}
+
+/** Invite answers, warnings, or the composer, depending on what the conversation allows. */
+@Composable
+private fun ThreadFooter(thread: ThreadController, context: ConversationContext, dm: DmController, onTyping: () -> Unit, onDeclined: () -> Unit) {
+    val changed = context.focus?.changedIdentity
+    Column(modifier = Modifier.fillMaxWidth()) {
+        thread.actionError?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
+        }
+        val declinedByMe = !context.isGroup && context.inviteStatus == InviteStatus.Declined && context.invitedBy != null && context.invitedBy != context.self.id
+        when {
+            changed != null -> Banner(stringResource(R.string.identity_changed, context.peer.displayName, context.peerCode)) {
+                Button(onClick = thread::trustNewCode, enabled = !thread.busy) { Text(stringResource(R.string.trust_new_code)) }
+            }
+            context.awaitingAnswer -> Banner(stringResource(R.string.invite_body, context.nameOf(context.invitedBy!!) ?: stringResource(R.string.someone))) {
+                OutlinedButton(onClick = { thread.respond(false, onDeclined) }, enabled = !thread.busy) { Text(stringResource(R.string.decline)) }
+                Button(onClick = { thread.respond(true) {} }, enabled = !thread.busy) { Text(stringResource(R.string.accept)) }
+            }
+            declinedByMe -> Banner(stringResource(R.string.dm_declined_body)) {
+                Button(onClick = { dm.unblock(context.id) }, enabled = !dm.busy) { Text(stringResource(R.string.dm_turn_on_messages)) }
+            }
+            context.inviteStatus == InviteStatus.Declined && !context.isGroup -> Banner(stringResource(R.string.dm_unavailable_body))
+            else -> {
+                if (!context.isGroup && context.inviteStatus == InviteStatus.Pending) {
+                    Banner(stringResource(R.string.request_progress, context.requestSent))
+                }
+                Composer(thread, context, dm, onTyping = onTyping)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Banner(text: String, actions: @Composable () -> Unit = {}) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(text, style = MaterialTheme.typography.bodyMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), modifier = Modifier.fillMaxWidth()) { actions() }
+    }
+}
+
+@Composable
+private fun Composer(thread: ThreadController, context: ConversationContext, dm: DmController, onTyping: () -> Unit) {
+    val appContext = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var text by rememberSaveable { mutableStateOf("") }
+    var lastTyping by remember { mutableLongStateOf(0L) }
+    var menu by remember { mutableStateOf(false) }
+    var gifs by remember { mutableStateOf(false) }
+    var poll by remember { mutableStateOf(false) }
+    var recorder by remember { mutableStateOf<VoiceRecorder?>(null) }
+    var pickError by remember { mutableStateOf<String?>(null) }
+    val editing = thread.editing
+    val replying = thread.replyingTo
+
+    // Editing puts the message's text in the field.
+    LaunchedEffect(editing?.id) {
+        if (editing != null) text = editing.payload?.text.orEmpty()
+    }
+
+    fun pick(uri: android.net.Uri?, asPhoto: Boolean) {
+        if (uri == null) return
+        scope.launch {
+            try {
+                val file = DmMedia.read(appContext, uri, asPhoto)
+                pickError = null
+                thread.sendFile(file, caption = text)
+                text = ""
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Exception) {
+                pickError = failure.message ?: appContext.getString(R.string.dm_file_unreadable)
+            }
+        }
+    }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { pick(it, asPhoto = true) }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { pick(it, asPhoto = false) }
+
+    fun startRecording() {
+        try {
+            recorder = VoiceRecorder(appContext).also { it.start() }
+            pickError = null
+        } catch (_: Exception) {
+            recorder = null
+            pickError = appContext.getString(R.string.dm_recording_failed)
+        }
+    }
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startRecording() else pickError = appContext.getString(R.string.dm_microphone_needed)
+    }
+    // Leaving the thread mid-recording throws it away.
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { recorder?.cancel() } }
+
+    // The limit counts the encoded message, reply and attachment included.
+    val encoded = (editing?.payload?.copy(text = text.trim()) ?: DmPayload(text.trim(), replying?.id)).encode()
+    val tooLong = encoded.encodeToByteArray().size > ThreadController.BYTE_LIMIT
+    val canSend = !tooLong && (text.isNotBlank() || editing?.payload?.copy(text = "")?.hasContent == true)
+    val active = recorder
+
+    Column(Modifier.fillMaxWidth()) {
+        pickError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp)) }
+        when {
+            editing != null -> ReplyQuote(
+                name = stringResource(R.string.dm_editing),
+                summary = editing.payload?.summary().orEmpty(),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                onClose = {
+                    thread.stopEditing()
+                    text = ""
+                },
+            )
+            replying != null -> ReplyQuote(
+                name = stringResource(R.string.dm_replying_to, context.nameOf(replying.senderId) ?: stringResource(R.string.someone)),
+                summary = replying.payload?.summary().orEmpty(),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                onClose = { thread.replyingTo = null },
+            )
+        }
+        if (active != null) {
+            RecordingBar(
+                recorder = active,
+                onCancel = {
+                    active.cancel()
+                    recorder = null
+                },
+                onSend = {
+                    val voice = active.finish()
+                    recorder = null
+                    if (voice != null) thread.sendVoice(voice) else pickError = appContext.getString(R.string.dm_recording_failed)
+                },
+            )
+            return@Column
+        }
+        Row(modifier = Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.Bottom) {
+            if (editing == null) {
+                Box {
+                    IconButton(onClick = { menu = true }, modifier = Modifier.padding(bottom = 4.dp)) {
+                        Icon(painterResource(LucideR.drawable.lucide_ic_plus), stringResource(R.string.dm_attach))
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.dm_photo)) },
+                            leadingIcon = { Icon(painterResource(LucideR.drawable.lucide_ic_image), null) },
+                            onClick = {
+                                menu = false
+                                photoPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.dm_file)) },
+                            leadingIcon = { Icon(painterResource(LucideR.drawable.lucide_ic_paperclip), null) },
+                            onClick = {
+                                menu = false
+                                filePicker.launch("*/*")
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("GIF") },
+                            leadingIcon = { Icon(painterResource(LucideR.drawable.lucide_ic_sticker), null) },
+                            onClick = {
+                                menu = false
+                                gifs = true
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.dm_poll)) },
+                            leadingIcon = { Icon(painterResource(LucideR.drawable.lucide_ic_chart_no_axes_column), null) },
+                            onClick = {
+                                menu = false
+                                poll = true
+                            },
+                        )
+                    }
+                }
+            }
+            OutlinedTextField(
+                value = text,
+                onValueChange = {
+                    text = it
+                    // The server takes one typing frame every two seconds.
+                    val now = System.currentTimeMillis()
+                    if (editing == null && it.isNotBlank() && now - lastTyping > 2_500) {
+                        lastTyping = now
+                        onTyping()
+                    }
+                },
+                placeholder = { Text(stringResource(R.string.message_placeholder)) },
+                isError = tooLong,
+                maxLines = 6,
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.weight(1f),
+            )
+            if (text.isBlank() && editing == null) {
+                IconButton(
+                    onClick = {
+                        val granted = ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                        if (granted) startRecording() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                    },
+                    modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
+                ) {
+                    Icon(painterResource(LucideR.drawable.lucide_ic_mic), stringResource(R.string.dm_record_voice))
+                }
+            } else {
+                IconButton(
+                    onClick = {
+                        thread.sendText(text)
+                        text = ""
+                        lastTyping = 0
+                    },
+                    enabled = canSend && !thread.busy,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
+                ) {
+                    Icon(
+                        painterResource(if (editing != null) LucideR.drawable.lucide_ic_check else LucideR.drawable.lucide_ic_send_horizontal),
+                        stringResource(if (editing != null) R.string.dm_save_edit else R.string.send),
+                    )
+                }
+            }
+        }
+    }
+    if (gifs) {
+        GifPickerSheet(dm.gifs, dm.baseUrl, onPick = {
+            gifs = false
+            thread.sendGif(it)
+        }, onDismiss = { gifs = false })
+    }
+    if (poll) {
+        PollDialog(onCreate = {
+            poll = false
+            thread.sendPoll(it)
+        }, onDismiss = { poll = false })
+    }
+}

@@ -40,6 +40,17 @@ fun MainScreen(
     modifier: Modifier = Modifier,
     appearance: AppearanceSettings = rememberPreviewAppearance(),
     onNewPostClick: () -> Unit = {},
+    // Placeholder for previews; matches the sample profile.
+    account: SignedInAccount? = SignedInAccount(displayName = "whz", handle = "whz"),
+    onSignOut: (() -> Unit)? = null,
+    // The Home tab, given whether the bars are compact. Previews show the sample feed.
+    homeContent: @Composable (compact: Boolean) -> Unit = { compact -> HomeScreen(compact = compact) },
+    // The Messages tab. Previews show a placeholder.
+    messagesContent: @Composable () -> Unit = { PlaceholderScreen(title = BottomNavTab.Messages.label) },
+    // The Profile tab: the account's profile, or sign-in when signed out. Previews show the sample.
+    profileContent: @Composable (onSettingsClick: () -> Unit) -> Unit = { onSettingsClick ->
+        ProfileScreen(onSettingsClick = onSettingsClick)
+    },
 ) {
     val tabs = BottomNavTab.entries
     val pagerState = rememberPagerState(pageCount = { tabs.size })
@@ -75,10 +86,10 @@ fun MainScreen(
                 ) { page ->
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         when (tabs[page]) {
-                            BottomNavTab.Home -> HomeScreen(compact = navScroll.compact)
-                            BottomNavTab.Messages -> PlaceholderScreen(title = BottomNavTab.Messages.label)
+                            BottomNavTab.Home -> homeContent(navScroll.compact)
+                            BottomNavTab.Messages -> messagesContent()
                             BottomNavTab.Activity -> PlaceholderScreen(title = BottomNavTab.Activity.label)
-                            BottomNavTab.Profile -> ProfileScreen(onSettingsClick = { settingsOpen = true })
+                            BottomNavTab.Profile -> profileContent { settingsOpen = true }
                         }
                     }
                 }
@@ -97,18 +108,22 @@ fun MainScreen(
                 onNewPostClick = onNewPostClick,
                 hazeState = hazeState,
                 modifier = Modifier.align(Alignment.BottomCenter),
-                // Placeholder until sign-in exists; matches the sample profile.
-                profile = NavProfile(displayName = "whz", handle = "whz"),
+                // Signed out, the tab keeps its plain icon.
+                profile = account?.let { NavProfile(displayName = it.displayName, handle = it.handle, avatarUrl = it.avatarUrl) },
             )
             // Settings covers the whole app, nav bar included.
             SettingsOverlay(
                 visible = settingsOpen,
                 onClose = { settingsOpen = false },
                 appearance = appearance,
+                onSignOut = onSignOut?.let { signOut -> { settingsOpen = false; signOut() } },
             )
         }
     }
 }
+
+/** Who is signed in, as far as the main screen shows it. */
+data class SignedInAccount(val displayName: String, val handle: String, val pronouns: String = "", val avatarUrl: String? = null)
 
 /** For previews, which have no activity to create the real settings. */
 @Composable
@@ -119,5 +134,13 @@ private fun rememberPreviewAppearance(): AppearanceSettings = remember { Appeara
 fun MainScreenPreview() {
     YsocialTheme {
         MainScreen()
+    }
+}
+
+@Preview(name = "Signed out", showBackground = true)
+@Composable
+fun MainScreenSignedOutPreview() {
+    YsocialTheme {
+        MainScreen(account = null)
     }
 }

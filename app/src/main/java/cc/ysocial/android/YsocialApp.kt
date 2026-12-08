@@ -1,0 +1,124 @@
+package cc.ysocial.android
+
+import android.app.Application
+import android.os.Build
+import cc.ysocial.android.dm.DmController
+import cc.ysocial.android.dm.KeystoreDmStore
+import cc.ysocial.shared.dm.DmApi
+import cc.ysocial.shared.dm.DmTrust
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
+import cc.ysocial.android.auth.KeystoreTokenStore
+import cc.ysocial.android.auth.SessionController
+import cc.ysocial.android.home.HomeFeedController
+import cc.ysocial.android.auth.AuthState
+import cc.ysocial.android.post.PostInteractions
+import cc.ysocial.android.realtime.RealtimeController
+import cc.ysocial.shared.api.AuthApi
+import cc.ysocial.shared.api.DmSocket
+import cc.ysocial.shared.api.LiveFeed
+import cc.ysocial.shared.api.PostsApi
+import cc.ysocial.shared.api.FeedApi
+import cc.ysocial.shared.api.GifsApi
+import cc.ysocial.shared.api.ProfilesApi
+import cc.ysocial.shared.network.HttpClientFactory
+import cc.ysocial.shared.network.SessionAuth
+import io.ktor.client.HttpClient
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.gif.AnimatedImageDecoder
+import coil3.gif.GifDecoder
+import kotlinx.coroutines.MainScope
+
+/** Holds what lives as long as the process: the API client and the signed-in session. */
+class YsocialApp : Application(), SingletonImageLoader.Factory {
+
+    /** Coil, with animated GIF / WebP support for GIFs in Messages. */
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        ImageLoader.Builder(context)
+            .components {
+                if (Build.VERSION.SDK_INT >= 28) add(AnimatedImageDecoder.Factory()) else add(GifDecoder.Factory())
+            }
+            .build()
+
+    lateinit var httpClient: HttpClient
+        private set
+
+    lateinit var session: SessionController
+        private set
+
+    lateinit var profiles: ProfilesApi
+        private set
+
+    lateinit var homeFeed: HomeFeedController
+        private set
+
+    lateinit var postInteractions: PostInteractions
+        private set
+
+    lateinit var realtime: RealtimeController
+        private set
+
+    lateinit var dm: DmController
+        private set
+
+    lateinit var posts: PostsApi
+        private set
+
+    /** How this phone is listed among the account's chat devices, e.g. "Google Pixel 9". */
+    private fun deviceLabel(): String {
+        val maker = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
+        val model = Build.MODEL
+        return (if (model.startsWith(maker, ignoreCase = true)) model else "$maker $model").take(60).ifBlank { "Android phone" }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        val tokenStore = KeystoreTokenStore(this)
+        httpClient = HttpClientFactory.create(
+            baseUrl = BuildConfig.API_URL,
+            auth = SessionAuth.Token(tokenStore),
+        )
+        val scope = MainScope()
+        posts = PostsApi(httpClient)
+        profiles = ProfilesApi(httpClient)
+        homeFeed = HomeFeedController(FeedApi(httpClient), posts, scope)
+        session = SessionController(
+            baseUrl = BuildConfig.API_URL,
+            authApi = AuthApi(httpClient, tokenStore),
+            tokenStore = tokenStore,
+            scope = scope,
+        )
+        postInteractions = PostInteractions(
+            api = posts,
+            scope = scope,
+            signedIn = { session.state is AuthState.Active },
+        )
+        dm = DmController(
+            api = DmApi(httpClient),
+            trust = DmTrust(KeystoreDmStore(this)),
+            scope = scope,
+            gifs = GifsApi(httpClient),
+            baseUrl = BuildConfig.API_URL,
+            deviceLabel = deviceLabel(),
+            deviceKind = if (resources.configuration.smallestScreenWidthDp >= 600) "tablet" else "phone",
+        )
+        realtime = RealtimeController(
+            liveFeed = LiveFeed(httpClient),
+            dmSocket = DmSocket(httpClient, BuildConfig.API_URL),
+            homeFeed = homeFeed,
+            dm = dm,
+            session = session,
+            scope = scope,
+        )
+        // Realtime only while some screen of the app is visible; it catches up when it's back.
+        // Per process, not per activity: the launcher aliases can briefly run a second instance.
+        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) = realtime.start()
+
+            override fun onStop(owner: LifecycleOwner) = realtime.stop()
+        })
+    }
+}

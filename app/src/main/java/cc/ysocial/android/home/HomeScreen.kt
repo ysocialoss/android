@@ -5,7 +5,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,11 +15,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -38,7 +51,11 @@ private val HeaderHeight = 64.dp
 private val CompactHeaderHeight = 48.dp
 private val NavEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
-/** The home feed: post cards, newest first, under a header with the ysocial wordmark. */
+/**
+ * The home feed: post cards, newest first, under a header with the ysocial wordmark. Pull down
+ * to refresh; scrolling near the end asks for the next page.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     modifier: Modifier = Modifier,
@@ -47,15 +64,70 @@ fun HomeScreen(
     compact: Boolean = false,
     onMenuClick: () -> Unit = {},
     onSearchClick: () -> Unit = {},
+    /** The first page is loading (nothing to show yet). */
+    loading: Boolean = false,
+    /** Why the first page couldn't be loaded, shown with a retry button. */
+    errorMessage: String? = null,
+    onRetry: () -> Unit = {},
+    refreshing: Boolean = false,
+    onRefresh: () -> Unit = {},
+    canLoadMore: Boolean = false,
+    loadingMore: Boolean = false,
+    /** Why the next page couldn't be loaded; its retry calls [onLoadMore]. */
+    loadMoreError: String? = null,
+    onLoadMore: () -> Unit = {},
 ) {
+    val listState = rememberLazyListState()
+    // Ask for the next page when the last few posts come into view.
+    val nearEnd by remember {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
+            last >= info.totalItemsCount - LOAD_MORE_THRESHOLD
+        }
+    }
+    LaunchedEffect(nearEnd, canLoadMore, feed.size) {
+        if (nearEnd && canLoadMore && loadMoreError == null) onLoadMore()
+    }
+    val pullState = rememberPullToRefreshState()
     Box(modifier = modifier.fillMaxSize()) {
-        LazyColumn(
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = onRefresh,
+            state = pullState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = HeaderHeight, bottom = LocalFloatingNavPadding.current),
+            indicator = {
+                PullToRefreshDefaults.Indicator(
+                    state = pullState,
+                    isRefreshing = refreshing,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = HeaderHeight),
+                )
+            },
         ) {
-            items(feed, key = { "${it.post.id}-${it.repostedBy?.handle}" }) { item ->
-                PostCard(post = item.post, repostedBy = item.repostedBy)
-                ProfileDivider()
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = HeaderHeight, bottom = LocalFloatingNavPadding.current),
+            ) {
+                items(feed, key = { "${it.post.id}-${it.repostedBy?.handle}" }) { item ->
+                    PostCard(post = item.post, repostedBy = item.repostedBy)
+                    ProfileDivider()
+                }
+                when {
+                    loading -> item(key = "loading") { FeedStatus { CircularProgressIndicator() } }
+                    errorMessage != null -> item(key = "error") { FeedError(errorMessage, onRetry) }
+                    feed.isEmpty() -> item(key = "empty") {
+                        FeedStatus {
+                            Text(
+                                text = stringResource(R.string.no_posts),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    loadMoreError != null -> item(key = "load-more-error") { FeedError(loadMoreError, onLoadMore) }
+                    loadingMore -> item(key = "loading-more") { FeedStatus { CircularProgressIndicator() } }
+                }
             }
         }
         HomeHeader(
@@ -64,6 +136,27 @@ fun HomeScreen(
             onSearchClick = onSearchClick,
             modifier = Modifier.align(Alignment.TopCenter),
         )
+    }
+}
+
+private const val LOAD_MORE_THRESHOLD = 5
+
+@Composable
+private fun FeedStatus(content: @Composable () -> Unit) {
+    Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+        content()
+    }
+}
+
+@Composable
+private fun FeedError(message: String, onRetry: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(text = message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        OutlinedButton(onClick = onRetry) { Text(stringResource(R.string.try_again)) }
     }
 }
 

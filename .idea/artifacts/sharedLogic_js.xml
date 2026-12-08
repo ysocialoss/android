@@ -1,0 +1,8 @@
+<component name="ArtifactManager">
+  <artifact type="jar" name="sharedLogic-js">
+    <output-path>$PROJECT_DIR$/../shared/sharedLogic/build/libs</output-path>
+    <root id="archive" name="sharedLogic-js.jar">
+      <element id="module-output" name="ysocial-shared.sharedLogic.jsMain" />
+    </root>
+  </artifact>
+</component>

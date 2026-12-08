@@ -1,5 +1,6 @@
 package cc.ysocial.android.post
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -16,7 +18,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import cc.ysocial.android.ui.components.DefaultAvatar
+import cc.ysocial.android.ui.components.UserAvatar
 
 internal val AvatarSize = 36.dp
 private val CardPadding = 12.dp
@@ -38,9 +40,11 @@ fun PostCard(
     connectToNext: Boolean = false,
 ) {
     val lineColor = MaterialTheme.colorScheme.outlineVariant
+    val openPost = LocalOpenPost.current
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .then(if (openPost != null) Modifier.clickable { openPost(post.id) } else Modifier)
             .drawBehind {
                 val x = (16.dp + AvatarSize / 2).toPx()
                 val stroke = 2.dp.toPx()
@@ -56,7 +60,7 @@ fun PostCard(
     ) {
         if (repostedBy != null) RepostHeader(by = repostedBy)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            DefaultAvatar(modifier = Modifier.size(AvatarSize))
+            UserAvatar(url = post.author.avatarUrl, modifier = Modifier.size(AvatarSize))
             Column(modifier = Modifier.weight(1f)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -93,3 +97,6 @@ fun PostCard(
         }
     }
 }
+
+/** Opens a post's own view by id. Provided by the app; previews leave it null and cards aren't clickable. */
+val LocalOpenPost = staticCompositionLocalOf<((String) -> Unit)?> { null }

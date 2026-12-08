@@ -17,9 +17,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,7 +40,7 @@ import androidx.compose.ui.unit.dp
 import cc.ysocial.android.R
 import cc.ysocial.android.navigation.LocalFloatingNavPadding
 import cc.ysocial.android.post.PostCard
-import cc.ysocial.android.ui.components.DefaultAvatar
+import cc.ysocial.android.ui.components.UserAvatar
 import cc.ysocial.android.ui.components.ProfileDivider
 import cc.ysocial.android.ui.theme.YsocialTheme
 import com.composables.icons.lucide.R as LucideR
@@ -52,9 +54,11 @@ fun ProfileScreen(
     modifier: Modifier = Modifier,
     displayName: String = "whz",
     handle: String = "whz",
+    avatarUrl: String? = null,
     pronouns: String = "",
     bio: String = "Hi, my name is whz!",
-    joined: Date = GregorianCalendar(2026, Calendar.NOVEMBER, 1).time,
+    /** `null` while unknown: the label is left out. */
+    joined: Date? = GregorianCalendar(2026, Calendar.NOVEMBER, 1).time,
     feed: ProfileFeed = SampleProfileFeed,
     followerCount: Int = 0,
     followingCount: Int = 0,
@@ -64,6 +68,11 @@ fun ProfileScreen(
     onEditProfileClick: () -> Unit = {},
     onChangelogClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
+    /** The tabs are still loading; the header shows what's already known. */
+    loading: Boolean = false,
+    /** Why the tabs couldn't be loaded, shown with a retry button instead of them. */
+    errorMessage: String? = null,
+    onRetry: () -> Unit = {},
 ) {
     val tabPager = rememberPagerState(pageCount = { ProfileTab.entries.size })
     val scope = rememberCoroutineScope()
@@ -109,7 +118,7 @@ fun ProfileScreen(
                                 .background(MaterialTheme.colorScheme.background)
                                 .padding(4.dp),
                         ) {
-                            DefaultAvatar(modifier = Modifier.fillMaxSize())
+                            UserAvatar(url = avatarUrl, modifier = Modifier.fillMaxSize())
                         }
                     }
                     Text(
@@ -150,8 +159,10 @@ fun ProfileScreen(
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(text = bio, style = MaterialTheme.typography.bodyMedium)
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    JoinedLabel(joined = joined)
+                    if (joined != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        JoinedLabel(joined = joined)
+                    }
                 }
             }
         }
@@ -171,7 +182,24 @@ fun ProfileScreen(
                 beyondViewportPageCount = 1,
                 key = { ProfileTab.entries[it] },
             ) { page ->
-                ProfileTabPage(tab = ProfileTab.entries[page], feed = feed)
+                when {
+                    loading -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                    errorMessage != null -> Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = errorMessage,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        OutlinedButton(onClick = onRetry) { Text(stringResource(R.string.try_again)) }
+                    }
+                    else -> ProfileTabPage(tab = ProfileTab.entries[page], feed = feed)
+                }
             }
         }
     }
@@ -190,8 +218,8 @@ private fun ProfileTabPage(tab: ProfileTab, feed: ProfileFeed) {
             // Like the web, a reply is shown under the post it answers, joined by a thread line.
             ProfileTab.Replies -> feed.replies.forEach { thread ->
                 key(thread.reply.id) {
-                    PostCard(post = thread.parent, connectToNext = true)
-                    PostCard(post = thread.reply, connectFromPrev = true)
+                    thread.parent?.let { PostCard(post = it, connectToNext = true) }
+                    PostCard(post = thread.reply, connectFromPrev = thread.parent != null)
                     ProfileDivider()
                 }
             }

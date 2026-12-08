@@ -24,3 +24,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "ysocial"
 include(":app")
+
+// The shared KMP core (API client, contracts, auth), built from source next to this project.
+includeBuild("../shared")

@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import cc.ysocial.android.R
+import com.composables.icons.lucide.R as LucideR
 import cc.ysocial.android.ui.theme.YsocialTheme
 
 /** The list of settings sections, with the build and source-code labels at the bottom. */
@@ -23,6 +24,7 @@ fun SettingsScreen(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     onSectionClick: (SettingsSection) -> Unit = {},
+    onSignOut: (() -> Unit)? = null,
 ) {
     SettingsPage(title = stringResource(R.string.settings), onBack = onClose, modifier = modifier) {
         Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -31,6 +33,13 @@ fun SettingsScreen(
                     title = stringResource(section.title),
                     icon = painterResource(section.icon),
                     onClick = { onSectionClick(section) },
+                )
+            }
+            if (onSignOut != null) {
+                SettingsRow(
+                    title = stringResource(R.string.sign_out),
+                    icon = painterResource(LucideR.drawable.lucide_ic_log_out),
+                    onClick = onSignOut,
                 )
             }
         }

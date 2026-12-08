@@ -33,13 +33,56 @@ import com.composables.icons.lucide.R as LucideR
 
 /**
  * Like / reply / repost. Liking fills the heart red and reposting turns the button green, each
- * counting up or down by one, like the web. Local only: nothing is sent or saved, and the state
- * resets when the post leaves the screen.
+ * counting up or down by one, like the web. With [LocalPostInteractions] the taps are sent to the
+ * API; without it (previews) they only toggle locally.
  */
 @Composable
 internal fun PostActions(post: Post, modifier: Modifier = Modifier) {
+    val interactions = LocalPostInteractions.current
+    if (interactions == null) {
+        LocalPostActions(post, modifier)
+        return
+    }
+    val state = interactions.state(post)
+    val replyHandler = LocalReplyHandler.current
+    PostActionRow(
+        state = state,
+        onLike = { interactions.toggleLike(post) },
+        onReply = { replyHandler?.invoke(post) },
+        onRepost = { interactions.toggleRepost(post) },
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun LocalPostActions(post: Post, modifier: Modifier) {
     var liked by remember(post.id) { mutableStateOf(post.liked) }
     var reposted by remember(post.id) { mutableStateOf(post.reposted) }
+    PostActionRow(
+        state = PostState(
+            liked = liked,
+            likes = post.likes + delta(post.liked, liked),
+            reposted = reposted,
+            reposts = post.reposts + delta(post.reposted, reposted),
+            replies = post.replies,
+        ),
+        onLike = { liked = !liked },
+        onReply = {},
+        onRepost = { reposted = !reposted },
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun PostActionRow(
+    state: PostState,
+    onLike: () -> Unit,
+    onReply: () -> Unit,
+    onRepost: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val liked = state.liked
+    val reposted = state.reposted
     Row(
         modifier = modifier.offset(x = (-8).dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -48,23 +91,24 @@ internal fun PostActions(post: Post, modifier: Modifier = Modifier) {
             // Lucide's heart, filled when liked like the web (Lucide ships outlines only).
             icon = painterResource(if (liked) R.drawable.ic_heart_filled else LucideR.drawable.lucide_ic_heart),
             label = stringResource(R.string.like),
-            count = post.likes + delta(post.liked, liked),
+            count = state.likes,
             active = liked,
             activeColor = LikeRed,
-            onClick = { liked = !liked },
+            onClick = onLike,
         )
         PostAction(
             icon = painterResource(LucideR.drawable.lucide_ic_message_circle),
             label = stringResource(R.string.reply),
-            count = post.replies,
+            count = state.replies,
+            onClick = onReply,
         )
         PostAction(
             icon = painterResource(LucideR.drawable.lucide_ic_repeat_2),
             label = stringResource(R.string.repost),
-            count = post.reposts + delta(post.reposted, reposted),
+            count = state.reposts,
             active = reposted,
             activeColor = RepostGreen,
-            onClick = { reposted = !reposted },
+            onClick = onRepost,
         )
     }
 }

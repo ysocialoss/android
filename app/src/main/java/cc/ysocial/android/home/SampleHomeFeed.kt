@@ -25,7 +25,7 @@ val SampleHomeFeed: List<FeedItem> = run {
         ),
     )
     val fromProfile = profile.posts.map { FeedItem(it) } +
-        profile.replies.map { FeedItem(it.parent) } +
+        profile.replies.mapNotNull { thread -> thread.parent?.let { FeedItem(it) } } +
         profile.reposts.mapIndexed { index, repost ->
             // Show one of them as a repost, like the web's feed does.
             if (index == 0) FeedItem(repost.post, repostedBy = repost.by) else FeedItem(repost.post.copy(reposted = false))

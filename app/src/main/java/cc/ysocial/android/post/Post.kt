@@ -2,7 +2,7 @@ package cc.ysocial.android.post
 
 
 
-data class PostAuthor(val displayName: String, val handle: String)
+data class PostAuthor(val displayName: String, val handle: String, val avatarUrl: String? = null)
 
 data class Post(
     val id: String,
@@ -15,4 +15,6 @@ data class Post(
     /** Whether the viewer had already liked / reposted it when it was loaded. */
     val liked: Boolean = false,
     val reposted: Boolean = false,
+    /** The post this one replies to. */
+    val parentId: String? = null,
 )

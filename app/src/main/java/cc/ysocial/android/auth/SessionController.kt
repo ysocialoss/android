@@ -1,0 +1,210 @@
+package cc.ysocial.android.auth
+
+import android.content.Context
+import android.net.Uri
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.net.toUri
+import cc.ysocial.shared.api.AppLogin
+import cc.ysocial.shared.api.AppLoginResult
+import cc.ysocial.shared.api.AuthApi
+import cc.ysocial.shared.contract.Session
+import cc.ysocial.shared.network.ApiError
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+/** Where sign-in stands. The UI shows one screen per state. */
+sealed interface AuthState {
+    /** Reading the session from the API. */
+    data object Loading : AuthState
+
+    /** No session. [error] is why the last sign-in attempt failed, if it did. */
+    data class SignedOut(val error: AuthError? = null) : AuthState
+
+    /** Signed in, but no ysocial profile yet. */
+    data class Onboarding(val session: Session.Onboarding) : AuthState
+
+    /** Signed in with a profile. [Session.Active.termsCurrent] `false` means terms must be accepted again. */
+    data class Active(val session: Session.Active) : AuthState
+
+    /** There is a token, but the API couldn't be asked whether it's still valid. */
+    data class Unreachable(val error: AuthError) : AuthState
+}
+
+/** An error to show: the API's code and the trace code people can report. */
+data class AuthError(val code: String, val traceCode: String? = null) {
+    companion object {
+        fun from(error: ApiError) = AuthError(error.code, error.traceCode)
+    }
+}
+
+/**
+ * Signs in with the shared [AppLogin] flow and keeps the session state:
+ *
+ * 1. [signIn] opens the API's login page in a Custom Tab, with a PKCE challenge.
+ * 2. The API redirects to [REDIRECT_URI]; MainActivity passes that to [handleRedirect], which trades
+ *    the code for a session token (stored by [tokenStore]) and loads the session.
+ *
+ * A 401 on any request makes the shared client remove the token, which signs out here too.
+ */
+class SessionController(
+    private val baseUrl: String,
+    private val authApi: AuthApi,
+    private val tokenStore: KeystoreTokenStore,
+    private val scope: CoroutineScope,
+) {
+    var state: AuthState by mutableStateOf(
+        if (tokenStore.get() == null) AuthState.SignedOut() else AuthState.Loading,
+    )
+        private set
+
+    /** A sign-in step, onboarding or terms request is running. */
+    var busy by mutableStateOf(false)
+        private set
+
+    /** Why the last onboarding or terms request failed. Cleared when the next one starts. */
+    var actionError by mutableStateOf<AuthError?>(null)
+        private set
+
+    init {
+        tokenStore.onChange = { token ->
+            // The shared client removed a token the API rejected: the session is over.
+            if (token == null) scope.launch { if (state.isSignedIn) state = AuthState.SignedOut() }
+        }
+        if (state == AuthState.Loading) refresh()
+    }
+
+    /** Reads the session again, e.g. at start or after "Try again". */
+    fun refresh() {
+        if (tokenStore.get() == null) {
+            state = AuthState.SignedOut()
+            return
+        }
+        state = AuthState.Loading
+        scope.launch { loadSession() }
+    }
+
+    /**
+     * Reads the session again without showing the loading screen, e.g. after a live `account`
+     * or `approval` event. Failures keep the current state; a rejected token signs out as usual.
+     */
+    fun reloadQuietly() {
+        if (state !is AuthState.Active && state !is AuthState.Onboarding) return
+        scope.launch {
+            try {
+                when (val session = authApi.sessionOnce()) {
+                    Session.Anonymous -> {
+                        tokenStore.set(null)
+                        state = AuthState.SignedOut()
+                    }
+                    is Session.Onboarding -> state = AuthState.Onboarding(session)
+                    is Session.Active -> state = AuthState.Active(session)
+                }
+            } catch (_: ApiError) {
+            }
+        }
+    }
+
+    fun signIn(context: Context) {
+        val login = AppLogin.start(baseUrl, REDIRECT_URI)
+        tokenStore.pendingVerifier = login.verifier
+        state = AuthState.SignedOut()
+        CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, login.url.toUri())
+    }
+
+    /** Handles the sign-in redirect. Returns `false` for any other link. */
+    fun handleRedirect(uri: Uri): Boolean {
+        if (uri.scheme != REDIRECT_SCHEME || uri.host != REDIRECT_HOST || uri.path != REDIRECT_PATH) return false
+        val verifier = tokenStore.pendingVerifier
+        tokenStore.pendingVerifier = null
+        when (val result = AppLogin.parseRedirect(uri.toString())) {
+            is AppLoginResult.Failure -> state = AuthState.SignedOut(AuthError(result.error))
+            is AppLoginResult.Success -> {
+                // Without the verifier the code can't be redeemed; this app didn't start that login.
+                if (verifier == null) {
+                    state = AuthState.SignedOut(AuthError("invalid_login_code"))
+                    return true
+                }
+                state = AuthState.Loading
+                scope.launch {
+                    try {
+                        authApi.exchangeLoginCode(result.code, verifier)
+                    } catch (error: ApiError) {
+                        state = AuthState.SignedOut(AuthError.from(error))
+                        return@launch
+                    }
+                    loadSession()
+                }
+            }
+        }
+        return true
+    }
+
+    fun onboard(handle: String, pronouns: String, displayName: String) = action {
+        authApi.onboard(handle, pronouns, displayName)
+        loadSession()
+    }
+
+    fun acceptTerms(version: String) = action {
+        authApi.acceptTerms(version)
+        loadSession()
+    }
+
+    fun signOut() {
+        scope.launch {
+            busy = true
+            // Signed out locally either way; the server session ends at its expiry if this fails.
+            try {
+                authApi.logout()
+            } catch (_: ApiError) {
+            } finally {
+                tokenStore.set(null)
+                busy = false
+                state = AuthState.SignedOut()
+            }
+        }
+    }
+
+    private fun action(block: suspend () -> Unit) {
+        if (busy) return
+        actionError = null
+        busy = true
+        scope.launch {
+            try {
+                block()
+            } catch (error: ApiError) {
+                actionError = AuthError.from(error)
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    private suspend fun loadSession() {
+        state = try {
+            when (val session = authApi.sessionOnce()) {
+                Session.Anonymous -> {
+                    tokenStore.set(null)
+                    AuthState.SignedOut()
+                }
+                is Session.Onboarding -> AuthState.Onboarding(session)
+                is Session.Active -> AuthState.Active(session)
+            }
+        } catch (error: ApiError) {
+            if (error.status == 401) AuthState.SignedOut() else AuthState.Unreachable(AuthError.from(error))
+        }
+    }
+
+    private val AuthState.isSignedIn get() = this is AuthState.Onboarding || this is AuthState.Active
+
+    companion object {
+        private const val REDIRECT_SCHEME = "ysocial"
+        private const val REDIRECT_HOST = "auth"
+        private const val REDIRECT_PATH = "/callback"
+
+        /** Must be listed in the API's `APP_REDIRECT_URIS`, and matches the manifest's intent filter. */
+        const val REDIRECT_URI = "$REDIRECT_SCHEME://$REDIRECT_HOST$REDIRECT_PATH"
+    }
+}
