@@ -78,7 +78,7 @@ fun ConversationInfoScreen(thread: ThreadController, context: ConversationContex
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    UserAvatar(if (context.isGroup) null else context.peer.avatarUrl, Modifier.size(72.dp))
+                    ConversationAvatar(context, Modifier.size(72.dp))
                     Spacer(Modifier.height(12.dp))
                     Text(threadTitle(context), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                     if (!context.isGroup) Text("@" + context.peer.handle, color = MaterialTheme.colorScheme.onSurfaceVariant)

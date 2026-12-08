@@ -17,4 +17,6 @@ data class Post(
     val reposted: Boolean = false,
     /** The post this one replies to. */
     val parentId: String? = null,
+    /** The viewer's own post, shown before the server has it; its id is local. */
+    val pending: Boolean = false,
 )

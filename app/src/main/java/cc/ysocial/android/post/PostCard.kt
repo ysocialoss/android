@@ -1,6 +1,7 @@
 package cc.ysocial.android.post
 
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,7 +45,9 @@ fun PostCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (openPost != null) Modifier.clickable { openPost(post.id) } else Modifier)
+            // Pending: dimmed, and nothing to open yet.
+            .then(if (post.pending) Modifier.alpha(PendingAlpha) else Modifier)
+            .then(if (openPost != null && !post.pending) Modifier.clickable { openPost(post.id) } else Modifier)
             .drawBehind {
                 val x = (16.dp + AvatarSize / 2).toPx()
                 val stroke = 2.dp.toPx()
@@ -97,6 +100,9 @@ fun PostCard(
         }
     }
 }
+
+/** How a pending post (still being sent) is dimmed. */
+internal const val PendingAlpha = 0.55f
 
 /** Opens a post's own view by id. Provided by the app; previews leave it null and cards aren't clickable. */
 val LocalOpenPost = staticCompositionLocalOf<((String) -> Unit)?> { null }

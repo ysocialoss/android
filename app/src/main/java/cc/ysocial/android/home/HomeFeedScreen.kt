@@ -3,13 +3,19 @@ package cc.ysocial.android.home
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import cc.ysocial.android.R
+import cc.ysocial.android.post.Post
 import cc.ysocial.shared.network.ApiError
 
-/** [HomeScreen] showing the feed [controller] loads from the API. */
+/**
+ * [HomeScreen] showing the feed [controller] loads from the API, with the viewer's [outgoing]
+ * posts (still being sent) on top.
+ */
 @Composable
-fun HomeFeedScreen(controller: HomeFeedController, compact: Boolean) {
+fun HomeFeedScreen(controller: HomeFeedController, compact: Boolean, outgoing: List<Post> = emptyList()) {
     HomeScreen(
-        feed = controller.items,
+        feed = outgoing.map { FeedItem(it) } + controller.items,
+        // A new post of the viewer's: scroll up to it.
+        scrollToTopKey = outgoing.firstOrNull()?.id,
         compact = compact,
         loading = controller.loading,
         errorMessage = controller.error?.let { feedError(it) },

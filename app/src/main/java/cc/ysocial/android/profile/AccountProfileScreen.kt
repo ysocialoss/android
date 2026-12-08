@@ -20,21 +20,23 @@ import java.util.Date
 
 /**
  * The signed-in account's profile, loaded from `GET /api/profiles/:handle`. Until it arrives the
- * header shows what the session already knows and the tabs show a spinner.
+ * header shows what the session already knows and the tabs show a spinner. The last page is kept
+ * in [cache], so coming back to the tab (which the pager disposes) shows it at once while it reloads.
  */
 @Composable
 fun AccountProfileScreen(
     account: SignedInAccount,
     api: ProfilesApi,
     onSettingsClick: () -> Unit,
+    cache: MutableMap<String, ProfilePage> = remember { HashMap() },
 ) {
     var attempt by remember { mutableIntStateOf(0) }
-    var page by remember(account.handle) { mutableStateOf<ProfilePage?>(null) }
+    var page by remember(account.handle) { mutableStateOf(cache[account.handle]) }
     var error by remember(account.handle) { mutableStateOf<ApiError?>(null) }
     LaunchedEffect(account.handle, attempt) {
         error = null
         try {
-            page = api.profile(account.handle)
+            page = api.profile(account.handle).also { cache[account.handle] = it }
         } catch (failure: ApiError) {
             error = failure
         }
@@ -51,9 +53,9 @@ fun AccountProfileScreen(
         bio = profile?.bio.orEmpty(),
         joined = profile?.let { Date(it.createdAtMillis) },
         feed = loaded?.toFeed() ?: ProfileFeed(),
-        followerCount = profile?.followerCount ?: 0,
-        followingCount = profile?.followingCount ?: 0,
-        postCount = profile?.postCount ?: 0,
+        followerCount = profile?.followerCount,
+        followingCount = profile?.followingCount,
+        postCount = profile?.postCount,
         onSettingsClick = onSettingsClick,
         loading = loaded == null && error == null,
         errorMessage = failed?.let { "${stringResource(R.string.profile_load_failed)} (${it.traceCode})" },

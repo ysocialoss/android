@@ -74,6 +74,21 @@ private data class LoadedThread(
     val truncated: Boolean,
 )
 
+/**
+ * The thread with [reply] added after the last reply under its parent (siblings are oldest first),
+ * one level deeper. Unchanged if it's already there or its parent isn't in the thread.
+ */
+private fun LoadedThread.withReply(reply: Post): LoadedThread {
+    if (replies.any { it.first.id == reply.id }) return this
+    if (reply.parentId == post.id) return copy(replies = replies + (reply to 1))
+    val parent = replies.indexOfFirst { it.first.id == reply.parentId }
+    if (parent < 0) return this
+    val depth = replies[parent].second
+    var end = parent + 1
+    while (end < replies.size && replies[end].second > depth) end++
+    return copy(replies = replies.take(end) + (reply to depth + 1) + replies.drop(end))
+}
+
 /** Deeper replies than this get a "continue" link instead of more indentation. */
 private const val MAX_DEPTH = 5
 
@@ -123,15 +138,12 @@ fun PostScreen(
     var replyTargetId by rememberSaveable(postId) { mutableStateOf<String?>(null) }
     val composerFocus = remember { FocusRequester() }
     var focusPending by rememberSaveable(postId) { mutableStateOf(focusReply) }
-    // The reply just sent, to scroll to once the reloaded thread shows it.
+    // The reply just sent, to scroll to once the thread shows it.
     var scrollTo by remember(postId) { mutableStateOf<String?>(null) }
-    // A reply sent from the dialog shows up here once it's posted.
+    // The viewer's replies go into the thread once posted, in place of their pending copies.
     val interactions = LocalPostInteractions.current
     LaunchedEffect(postId, interactions) {
-        interactions?.replies?.collect { reply ->
-            val shown = thread ?: return@collect
-            if (reply.parentId == shown.post.id || shown.replies.any { it.first.id == reply.parentId }) load()
-        }
+        interactions?.replies?.collect { reply -> thread = thread?.withReply(reply) }
     }
     BackHandler(onBack = onBack)
 
@@ -148,6 +160,9 @@ fun PostScreen(
             val failure = error
             when {
                 loaded != null -> Column(Modifier.fillMaxSize()) {
+                    // Replies still being sent show (dimmed) where they'll end up.
+                    val outgoing = interactions?.outgoingReplies.orEmpty()
+                    val shown = remember(loaded, outgoing) { outgoing.fold(loaded) { acc, reply -> acc.withReply(reply) } }
                     val target = loaded.replies.firstOrNull { it.first.id == replyTargetId }?.first ?: loaded.post
                     LaunchedEffect(focusPending) {
                         if (focusPending) {
@@ -172,7 +187,7 @@ fun PostScreen(
                     },
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 ) {
-                    ThreadList(loaded, scrollTo = scrollTo, onScrolled = { scrollTo = null })
+                    ThreadList(shown, scrollTo = scrollTo, onScrolled = { scrollTo = null })
                 }
                     }
                     ReplyComposer(
@@ -181,9 +196,9 @@ fun PostScreen(
                         isThreadPost = target.id == loaded.post.id,
                         focus = composerFocus,
                         onResetTarget = { replyTargetId = null },
-                        onSent = { reply ->
+                        onSend = { pendingId ->
                             replyTargetId = null
-                            scrollTo = reply.id
+                            scrollTo = pendingId
                         },
                     )
                 }
@@ -348,23 +363,32 @@ private fun ReplyComposer(
     isThreadPost: Boolean,
     focus: FocusRequester,
     onResetTarget: () -> Unit,
-    onSent: (Post) -> Unit,
+    /** Called with the pending reply's id as it's sent. */
+    onSend: (String) -> Unit,
 ) {
     val interactions = LocalPostInteractions.current ?: return
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         if (!interactions.canReply) {
             OutlinedButton(
-                onClick = interactions::promptSignIn,
+                onClick = interactions::promptForAccess,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-            ) { Text(stringResource(R.string.sign_in_to_reply)) }
+            ) {
+                Text(stringResource(if (interactions.signedOut) R.string.sign_in_to_reply else R.string.awaiting_approval))
+            }
             return@Surface
         }
         var text by rememberSaveable(postId) { mutableStateOf("") }
         val trimmed = text.trim()
         val length = trimmed.codePointCount(0, trimmed.length)
-        val sending = interactions.replySending
         val error = interactions.replyError
-        DisposableEffect(postId) { onDispose { interactions.clearReplyError() } }
+        // A failed reply's text comes back here, unless this composer is gone by then (a toast then).
+        val alive = remember { booleanArrayOf(true) }
+        DisposableEffect(postId) {
+            onDispose {
+                alive[0] = false
+                interactions.clearReplyError()
+            }
+        }
         Column(modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)) {
             if (!isThreadPost) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -391,7 +415,6 @@ private fun ReplyComposer(
                         if (error != null) interactions.clearReplyError()
                     },
                     placeholder = { Text(stringResource(R.string.reply_to, target.author.handle)) },
-                    enabled = !sending,
                     isError = length > MAX_REPLY_LENGTH || error != null,
                     supportingText = when {
                         error != null -> ({ Text(interactionErrorMessage(error)) })
@@ -404,20 +427,21 @@ private fun ReplyComposer(
                     modifier = Modifier.weight(1f).focusRequester(focus),
                 )
                 Box(modifier = Modifier.size(52.dp), contentAlignment = Alignment.Center) {
-                    if (sending) {
-                        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                    } else {
-                        IconButton(
-                            onClick = {
-                                interactions.sendReply(target, text) { reply ->
-                                    text = ""
-                                    onSent(reply)
-                                }
-                            },
-                            enabled = length in 1..MAX_REPLY_LENGTH,
-                        ) {
-                            Icon(painterResource(LucideR.drawable.lucide_ic_send_horizontal), stringResource(R.string.reply))
-                        }
+                    IconButton(
+                        onClick = {
+                            // Shows in the thread at once; the text comes back if it fails.
+                            val pendingId = interactions.sendReply(target, text) { failed ->
+                                if (alive[0] && text.isBlank()) text = failed
+                                alive[0]
+                            }
+                            if (pendingId != null) {
+                                text = ""
+                                onSend(pendingId)
+                            }
+                        },
+                        enabled = length in 1..MAX_REPLY_LENGTH,
+                    ) {
+                        Icon(painterResource(LucideR.drawable.lucide_ic_send_horizontal), stringResource(R.string.reply))
                     }
                 }
             }

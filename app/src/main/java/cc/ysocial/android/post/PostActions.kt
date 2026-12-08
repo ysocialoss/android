@@ -39,6 +39,17 @@ import com.composables.icons.lucide.R as LucideR
 @Composable
 internal fun PostActions(post: Post, modifier: Modifier = Modifier) {
     val interactions = LocalPostInteractions.current
+    // A pending post has no server id yet: its counts show, but there's nothing to act on.
+    if (post.pending) {
+        PostActionRow(
+            state = PostState(post.liked, post.likes, post.reposted, post.reposts, post.replies),
+            onLike = {},
+            onReply = {},
+            onRepost = {},
+            modifier = modifier,
+        )
+        return
+    }
     if (interactions == null) {
         LocalPostActions(post, modifier)
         return

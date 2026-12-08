@@ -13,6 +13,7 @@ import cc.ysocial.android.auth.KeystoreTokenStore
 import cc.ysocial.android.auth.SessionController
 import cc.ysocial.android.home.HomeFeedController
 import cc.ysocial.android.auth.AuthState
+import cc.ysocial.android.post.PostAuthor
 import cc.ysocial.android.post.PostInteractions
 import cc.ysocial.android.realtime.RealtimeController
 import cc.ysocial.shared.api.AuthApi
@@ -95,6 +96,12 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
             api = posts,
             scope = scope,
             signedIn = { session.state is AuthState.Active },
+            approved = { (session.state as? AuthState.Active)?.session?.pendingApproval != true },
+            viewer = {
+                (session.state as? AuthState.Active)?.session?.user?.let {
+                    PostAuthor(displayName = it.displayName, handle = it.handle, avatarUrl = it.avatarUrl)
+                }
+            },
         )
         dm = DmController(
             api = DmApi(httpClient),

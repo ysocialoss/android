@@ -47,11 +47,14 @@ import cc.ysocial.android.dm.DmSettingsScreen
 import cc.ysocial.android.dm.MessagesAccess
 import cc.ysocial.android.dm.MessagesScreen
 import cc.ysocial.android.dm.ThreadScreen
+import cc.ysocial.android.post.NewPostDialog
+import cc.ysocial.android.post.ApprovalPromptDialog
 import cc.ysocial.android.post.SignInPromptDialog
 import cc.ysocial.android.post.interactionErrorMessage
 import cc.ysocial.shared.network.ApiError
 import cc.ysocial.android.navigation.SignedInAccount
 import cc.ysocial.android.profile.AccountProfileScreen
+import cc.ysocial.shared.contract.ProfilePage
 import cc.ysocial.shared.api.ProfilesApi
 import cc.ysocial.android.settings.AppearanceSettings
 import cc.ysocial.android.settings.isDark
@@ -139,6 +142,8 @@ private fun AuthGate(
     // Likes, reposts and what's visible depend on who is looking: reload when that changes. Not
     // while the session is still being read, so the start doesn't load the feed twice.
     val viewerKnown = state !is AuthState.Loading
+    // The profile tab is disposed when swiped away; its last page stays here, per viewer.
+    val profileCache = remember(account?.handle) { HashMap<String, ProfilePage>() }
     LaunchedEffect(account?.handle, viewerKnown) { if (viewerKnown) homeFeed.refresh() }
     // The streams are filtered for the viewer; DMs need an approved, unbanned account.
     val dmAllowed = active != null && !active.pendingApproval && active.ban == null
@@ -172,8 +177,13 @@ private fun AuthGate(
     val openPost: (String) -> Unit = { id -> if (postStack.lastOrNull()?.removePrefix("r:") != id) postStack.add(id) }
     // Outside a post view, the reply button opens the post's view ready to reply.
     val replyTo: (Post) -> Unit = { post ->
-        if (!interactions.canReply) interactions.promptSignIn() else postStack.add("r:" + post.id)
+        if (!interactions.canReply) interactions.promptForAccess() else postStack.add("r:" + post.id)
     }
+    // The plus button's composer. The draft outlives closing it, until it's posted.
+    var newPostOpen by rememberSaveable { mutableStateOf(false) }
+    var newPostDraft by rememberSaveable { mutableStateOf("") }
+    // Bumped after posting, so the main screen shows Home, where the post appears.
+    var showHome by remember { mutableStateOf(0) }
     Box(modifier = Modifier.fillMaxSize()) {
         CompositionLocalProvider(
             LocalPostInteractions provides interactions,
@@ -183,14 +193,19 @@ private fun AuthGate(
             MainScreen(
                 appearance = appearance,
                 account = account,
-                homeContent = { compact -> HomeFeedScreen(controller = homeFeed, compact = compact) },
+                awaitingApproval = active != null && active.pendingApproval && active.ban == null,
+                onNewPostClick = { if (interactions.canReply) newPostOpen = true else interactions.promptForAccess() },
+                showHome = showHome,
+                homeContent = { compact ->
+                    HomeFeedScreen(controller = homeFeed, compact = compact, outgoing = interactions.outgoingPosts)
+                },
                 messagesContent = {
                     MessagesScreen(controller = dm, access = messagesAccess, onSignIn = { session.signIn(context) })
                 },
                 onSignOut = if (active != null) session::signOut else null,
                 profileContent = { openSettings ->
                     if (account != null) {
-                        AccountProfileScreen(account = account, api = profiles, onSettingsClick = openSettings)
+                        AccountProfileScreen(account = account, api = profiles, onSettingsClick = openSettings, cache = profileCache)
                     } else {
                         SignedOutProfileScreen(
                             error = (state as? AuthState.SignedOut)?.error,
@@ -236,6 +251,36 @@ private fun AuthGate(
                 conversationId = openChat,
                 onTyping = realtime::typing,
             )
+        }
+        if (newPostOpen && active != null) {
+            NewPostDialog(
+                interactions = interactions,
+                avatarUrl = account?.avatarUrl,
+                text = newPostDraft,
+                onTextChange = { newPostDraft = it },
+                onDismiss = {
+                    newPostOpen = false
+                    interactions.clearPostError()
+                },
+                onPost = {
+                    // Shown at the top of Home at once; the dialog closes without waiting.
+                    interactions.sendPost(
+                        newPostDraft,
+                        onSent = homeFeed::addOwnPost,
+                        onFailed = { text ->
+                            // Back in the dialog, with the error, unless a new draft was started.
+                            if (newPostDraft.isBlank()) newPostDraft = text
+                            newPostOpen = true
+                        },
+                    )
+                    newPostOpen = false
+                    newPostDraft = ""
+                    showHome++
+                },
+            )
+        }
+        if (interactions.approvalPrompt) {
+            ApprovalPromptDialog(onDismiss = interactions::dismissApprovalPrompt)
         }
         if (interactions.signInPrompt) {
             SignInPromptDialog(

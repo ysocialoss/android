@@ -31,12 +31,17 @@ private val Post.loadedState get() = PostState(liked, likes, reposted, reposts, 
  * post shows the same in the feed and on the profile, until that post is loaded again with
  * different data (the fresh data wins then).
  *
- * Signed out, an action opens [signInPrompt] instead.
+ * Signed out, an action opens [signInPrompt] instead; signed in but still waiting for approval,
+ * it opens [approvalPrompt].
  */
 class PostInteractions(
     private val api: PostsApi,
     private val scope: CoroutineScope,
     private val signedIn: () -> Boolean,
+    /** Off the waitlist. Only asked when [signedIn]. */
+    private val approved: () -> Boolean = { true },
+    /** Who's signed in, as their own pending posts show them. */
+    private val viewer: () -> PostAuthor? = { null },
 ) {
     /** Called with failures to show, e.g. as a toast. */
     var onError: (ApiError) -> Unit = {}
@@ -50,15 +55,13 @@ class PostInteractions(
     var signInPrompt by mutableStateOf(false)
         private set
 
-    /** A reply is being sent; the composer waits for it. */
-    var replySending by mutableStateOf(false)
-        private set
-    var replyError by mutableStateOf<ApiError?>(null)
+    /** Set when a waitlisted viewer tried to act; the UI explains they have to wait for approval. */
+    var approvalPrompt by mutableStateOf(false)
         private set
 
-    /** Reused while retrying the same reply, so the server posts it only once. */
-    private var replyClientId = UUID.randomUUID().toString()
-    private var replyKey: Pair<String, String>? = null
+    /** Why the last reply failed, shown under the composer. */
+    var replyError by mutableStateOf<ApiError?>(null)
+        private set
 
     fun state(post: Post): PostState {
         val loaded = post.loadedState
@@ -99,43 +102,117 @@ class PostInteractions(
         }
     }
 
-    /** Whether the viewer can reply; signed out, the composer offers sign-in instead. */
-    val canReply: Boolean get() = signedIn()
+    /**
+     * Whether the viewer can like, reply, repost and post: signed in and approved. Otherwise the
+     * composer offers [promptForAccess] instead.
+     */
+    val canReply: Boolean get() = signedIn() && approved()
 
-    /** Asks a signed-out viewer to sign in (see [signInPrompt]). */
-    fun promptSignIn() {
-        signInPrompt = true
+    /** Signed out; [canReply] is false for this or for waiting on approval. */
+    val signedOut: Boolean get() = !signedIn()
+
+    /** Asks a signed-out viewer to sign in, or tells a waitlisted one to wait for approval. */
+    fun promptForAccess() {
+        if (signedIn()) approvalPrompt = true else signInPrompt = true
     }
 
     fun clearReplyError() {
         replyError = null
     }
 
+    /** Client ids of sends that failed, by what was sent, so retrying it doesn't post it twice. */
+    private val retryIds = HashMap<String, String>()
+
+    /** A post of the viewer's, shown at once while it's sent. Null when there's no viewer. */
+    private fun pendingPost(content: String, clientId: String, parentId: String?): Post? {
+        val author = viewer() ?: return null
+        return Post(
+            id = PENDING_PREFIX + clientId,
+            author = author,
+            text = content,
+            createdAt = System.currentTimeMillis(),
+            parentId = parentId,
+            pending = true,
+        )
+    }
+
+    /** Replies being sent, shown (dimmed) in their thread until the server has them. */
+    var outgoingReplies by mutableStateOf<List<Post>>(emptyList())
+        private set
+
     /**
-     * Posts [text] as a reply to [post] and calls [onSent] with it. Sending the same text to the
-     * same post again (a retry after a failure) reuses the client id, so it's only posted once.
+     * Sends [text] as a reply to [post]. It shows in [outgoingReplies] at once, and the reply count
+     * goes up; once posted it comes out of [replies]. If it fails, the count goes back, [replyError]
+     * says why, and [onFailed] gets the text back (return false when nothing could take it, and it
+     * becomes a toast). Sending the same text to the same post again reuses the client id, so it's
+     * only posted once. Returns the pending reply's id, or null when nothing was sent.
      */
-    fun sendReply(post: Post, text: String, onSent: (Post) -> Unit = {}) = whenSignedIn {
-        val content = text.trim()
-        if (replySending || content.isEmpty()) return@whenSignedIn
-        val key = post.id to content
-        if (replyKey != key) {
-            replyKey = key
-            replyClientId = UUID.randomUUID().toString()
+    fun sendReply(post: Post, text: String, onFailed: (String) -> Boolean = { false }): String? {
+        if (!canReply) {
+            promptForAccess()
+            return null
         }
-        replySending = true
+        val content = text.trim()
+        if (content.isEmpty() || post.pending) return null
+        val key = post.id + "\n" + content
+        val clientId = retryIds.getOrPut(key) { UUID.randomUUID().toString() }
+        val pending = pendingPost(content, clientId, post.id) ?: return null
+        // A double tap on send: the first one is already on its way.
+        if (outgoingReplies.any { it.id == pending.id }) return null
+        outgoingReplies = outgoingReplies + pending
+        update(post) { it.copy(replies = it.replies + 1) }
         replyError = null
         scope.launch {
             try {
-                val reply = api.reply(post.id, content, clientId = replyClientId).toPost()
-                update(post) { it.copy(replies = it.replies + 1) }
-                replyKey = null
+                val reply = api.reply(post.id, content, clientId = clientId).toPost()
+                retryIds.remove(key)
                 _replies.tryEmit(reply)
-                onSent(reply)
             } catch (failure: ApiError) {
+                update(post) { it.copy(replies = (it.replies - 1).coerceAtLeast(0)) }
                 replyError = failure
+                if (!onFailed(content)) onError(failure)
             } finally {
-                replySending = false
+                outgoingReplies = outgoingReplies.filter { it.id != pending.id }
+            }
+        }
+        return pending.id
+    }
+
+    /** New posts being sent, newest first, shown (dimmed) at the top of the feed. */
+    var outgoingPosts by mutableStateOf<List<Post>>(emptyList())
+        private set
+
+    var postError by mutableStateOf<ApiError?>(null)
+        private set
+
+    fun clearPostError() {
+        postError = null
+    }
+
+    /**
+     * Sends [text] as a new top-level post. It shows in [outgoingPosts] at once; once posted,
+     * [onSent] gets the server's post in the same step it leaves [outgoingPosts], so it can take
+     * its place without a gap. If it fails, [postError] says why and [onFailed] gets the text back.
+     * Sending the same text again reuses the client id, so it's only posted once.
+     */
+    fun sendPost(text: String, onSent: (Post) -> Unit = {}, onFailed: (String) -> Unit = {}) = whenSignedIn {
+        val content = text.trim()
+        if (content.isEmpty()) return@whenSignedIn
+        val clientId = retryIds.getOrPut(content) { UUID.randomUUID().toString() }
+        val pending = pendingPost(content, clientId, parentId = null) ?: return@whenSignedIn
+        if (outgoingPosts.any { it.id == pending.id }) return@whenSignedIn
+        outgoingPosts = listOf(pending) + outgoingPosts
+        postError = null
+        scope.launch {
+            try {
+                val post = api.create(content, clientId = clientId).toPost()
+                retryIds.remove(content)
+                onSent(post)
+            } catch (failure: ApiError) {
+                postError = failure
+                onFailed(content)
+            } finally {
+                outgoingPosts = outgoingPosts.filter { it.id != pending.id }
             }
         }
     }
@@ -149,8 +226,12 @@ class PostInteractions(
         signInPrompt = false
     }
 
+    fun dismissApprovalPrompt() {
+        approvalPrompt = false
+    }
+
     private inline fun whenSignedIn(action: () -> Unit) {
-        if (signedIn()) action() else signInPrompt = true
+        if (canReply) action() else promptForAccess()
     }
 
     private fun update(post: Post, change: (PostState) -> PostState) {
@@ -159,6 +240,9 @@ class PostInteractions(
         changes[post.id] = loaded to change(current)
     }
 }
+
+/** Marks the id of a [Post.pending] post, which the server doesn't know. */
+const val PENDING_PREFIX = "pending:"
 
 /** The app's [PostInteractions]; `null` in previews, where the buttons only toggle locally. */
 val LocalPostInteractions = staticCompositionLocalOf<PostInteractions?> { null }

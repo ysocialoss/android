@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import cc.ysocial.android.BuildConfig
 import cc.ysocial.shared.network.MediaUrl
@@ -16,9 +17,9 @@ import coil3.compose.AsyncImage
  * default avatar shows while it loads, and stays when there's none or it can't be loaded.
  */
 @Composable
-fun UserAvatar(url: String?, modifier: Modifier = Modifier) {
+fun UserAvatar(url: String?, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(30)) {
     val resolved = MediaUrl.resolve(BuildConfig.API_URL, url)
-    Box(modifier = modifier.clip(RoundedCornerShape(30))) {
+    Box(modifier = modifier.clip(shape)) {
         DefaultAvatar(modifier = Modifier.fillMaxSize())
         if (resolved != null) {
             AsyncImage(

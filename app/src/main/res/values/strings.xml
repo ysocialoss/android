@@ -82,10 +82,17 @@
     <string name="reply_placeholder">Write your reply</string>
     <string name="sign_in_to_interact_title">Sign in to join in</string>
     <string name="sign_in_to_interact">Sign in to like, reply and repost.</string>
+    <string name="awaiting_approval">Awaiting approval</string>
+    <string name="awaiting_approval_banner">You can browse while your account is reviewed.</string>
+    <string name="awaiting_approval_body">Your account is still waiting for approval. You can browse in the meantime; posting, replying, liking and reposting open once you\'re approved.</string>
+    <string name="ok">OK</string>
     <string name="error_approval_required">Your account is still waiting for approval.</string>
     <string name="error_account_banned">Your account is banned.</string>
     <string name="error_post_not_found">This post isn\'t available anymore.</string>
     <string name="error_invalid_reply">The reply can\'t be posted like this.</string>
+    <string name="error_invalid_post">The post can\'t be posted like this.</string>
+    <string name="post_placeholder">What\'s on your mind?</string>
+    <string name="post_action">Post</string>
     <string name="error_rate_limited">You\'re doing that too often. Try again in a moment.</string>
     <string name="feed_load_failed">Couldn\'t load the feed.</string>
     <string name="profile_load_failed">Couldn\'t load the profile.</string>
@@ -243,7 +250,8 @@
     <string name="dm_security_codes">Security codes</string>
     <string name="dm_security_codes_body">Compare these codes in person or over a call. If they match, your messages can only be read by the people in this chat.</string>
     <string name="dm_seen">Seen</string>
-    <string name="dm_seen_by">Seen by %1$d</string>
+    <string name="dm_yesterday_at">Yesterday %1$s</string>
+    <string name="dm_seen_by">Seen by %1$s</string>
     <string name="dm_settings_title">Messages settings</string>
     <string name="dm_sharing_history">Sharing your message history with your other devices…</string>
     <string name="dm_start_group">Start group</string>

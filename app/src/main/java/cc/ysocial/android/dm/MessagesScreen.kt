@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import cc.ysocial.android.R
 import cc.ysocial.android.navigation.LocalFloatingNavPadding
 import cc.ysocial.android.post.timeAgo
+import cc.ysocial.android.ui.components.GroupAvatar
 import cc.ysocial.android.ui.components.UserAvatar
 import cc.ysocial.shared.dm.ApprovalRequest
 import cc.ysocial.shared.dm.Conversation
@@ -216,7 +217,13 @@ private fun ConversationList(controller: DmController, ready: DeviceState.Ready,
                 )
             }
         }
-        if (controller.conversations.isEmpty() && controller.listError == null) {
+        if (!controller.conversationsLoaded) {
+            item(key = "loading") {
+                Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+        } else if (controller.conversations.isEmpty() && controller.listError == null) {
             item(key = "empty") {
                 Text(
                     text = stringResource(R.string.messages_empty),
@@ -286,7 +293,11 @@ private fun ConversationRow(conversation: Conversation, selfId: String, typing: 
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        UserAvatar(conversation.peer?.avatarUrl, Modifier.size(44.dp))
+        if (conversation.isGroup) {
+            GroupAvatar(conversation.members.filter { it.id != selfId }.map { it.avatarUrl }, Modifier.size(44.dp))
+        } else {
+            UserAvatar(conversation.peer?.avatarUrl, Modifier.size(44.dp))
+        }
         Spacer(Modifier.size(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(

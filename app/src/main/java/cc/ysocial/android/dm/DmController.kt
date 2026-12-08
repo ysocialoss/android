@@ -83,6 +83,10 @@ class DmController(
         private set
     var listError by mutableStateOf<String?>(null)
         private set
+
+    /** [conversations] has been loaded (or failed) at least once; until then it's unknown, not empty. */
+    var conversationsLoaded by mutableStateOf(false)
+        private set
     var busy by mutableStateOf(false)
         private set
     var actionError by mutableStateOf<String?>(null)
@@ -110,6 +114,8 @@ class DmController(
         loadJob?.cancel()
         listJob?.cancel()
         conversations = emptyList()
+        conversationsLoaded = false
+        listError = null
         openConversationId = null
         settingsOpen = false
         preferences = null
@@ -306,6 +312,7 @@ class DmController(
             } catch (error: Exception) {
                 listError = dmErrorMessage(error)
             }
+            conversationsLoaded = true
         }
     }
 

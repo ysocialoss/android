@@ -60,9 +60,10 @@ fun ProfileScreen(
     /** `null` while unknown: the label is left out. */
     joined: Date? = GregorianCalendar(2026, Calendar.NOVEMBER, 1).time,
     feed: ProfileFeed = SampleProfileFeed,
-    followerCount: Int = 0,
-    followingCount: Int = 0,
-    postCount: Int = feed.posts.size,
+    /** The counts are `null` while unknown: the row is left out rather than showing zeros. */
+    followerCount: Int? = 0,
+    followingCount: Int? = 0,
+    postCount: Int? = feed.posts.size,
     onFollowersClick: () -> Unit = {},
     onFollowingClick: () -> Unit = {},
     onEditProfileClick: () -> Unit = {},
@@ -138,22 +139,24 @@ fun ProfileScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        ProfileStat(
-                            count = followerCount,
-                            label = stringResource(R.string.followers),
-                            onClick = onFollowersClick,
-                        )
-                        ProfileStat(
-                            count = followingCount,
-                            label = stringResource(R.string.following),
-                            onClick = onFollowingClick,
-                        )
-                        ProfileStat(
-                            count = postCount,
-                            label = pluralStringResource(R.plurals.posts, postCount),
-                        )
+                    if (followerCount != null && followingCount != null && postCount != null) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            ProfileStat(
+                                count = followerCount,
+                                label = stringResource(R.string.followers),
+                                onClick = onFollowersClick,
+                            )
+                            ProfileStat(
+                                count = followingCount,
+                                label = stringResource(R.string.following),
+                                onClick = onFollowingClick,
+                            )
+                            ProfileStat(
+                                count = postCount,
+                                label = pluralStringResource(R.plurals.posts, postCount),
+                            )
+                        }
                     }
                     if (bio.isNotBlank()) {
                         Spacer(modifier = Modifier.height(12.dp))

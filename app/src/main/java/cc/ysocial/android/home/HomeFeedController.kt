@@ -3,6 +3,7 @@ package cc.ysocial.android.home
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import cc.ysocial.android.post.Post
 import cc.ysocial.android.post.toAuthor
 import cc.ysocial.android.post.toPost
 import cc.ysocial.shared.api.FeedApi
@@ -27,8 +28,11 @@ class HomeFeedController(
     var items by mutableStateOf<List<FeedItem>>(emptyList())
         private set
 
-    /** Nothing loaded yet, and the first page is on its way. */
-    var loading by mutableStateOf(false)
+    /**
+     * Nothing loaded yet, and the first page is on its way. Starts true: until the first
+     * [refresh] the feed is unknown, not empty.
+     */
+    var loading by mutableStateOf(true)
         private set
 
     /** Pull to refresh is running; the current list stays visible. */
@@ -93,6 +97,11 @@ class HomeFeedController(
                 loadingMore = false
             }
         }
+    }
+
+    /** The viewer just posted [post]: it goes on top (in place of the pending copy shown there). */
+    fun addOwnPost(post: Post) {
+        items = listOf(FeedItem(post)) + items.filter { it.post.id != post.id || it.repostedBy != null }
     }
 
     private var headJob: Job? = null

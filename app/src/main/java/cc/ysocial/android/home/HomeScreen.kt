@@ -76,8 +76,11 @@ fun HomeScreen(
     /** Why the next page couldn't be loaded; its retry calls [onLoadMore]. */
     loadMoreError: String? = null,
     onLoadMore: () -> Unit = {},
+    /** Scrolls to the top each time it changes to something other than null. */
+    scrollToTopKey: Any? = null,
 ) {
     val listState = rememberLazyListState()
+    LaunchedEffect(scrollToTopKey) { if (scrollToTopKey != null) listState.animateScrollToItem(0) }
     // Ask for the next page when the last few posts come into view.
     val nearEnd by remember {
         derivedStateOf {
