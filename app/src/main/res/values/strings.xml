@@ -65,10 +65,10 @@
     <string name="onboarding_title">Set up your profile</string>
     <string name="handle">Handle</string>
     <string name="handle_rules">3 to 32 characters: a–z, 0–9 and _</string>
-    <string name="display_name">Display name</string>
-    <string name="pronouns">Pronouns</string>
+    <string name="display_name">Display name (optional)</string>
+    <string name="pronouns">Pronouns (optional)</string>
     <string name="pronouns_placeholder">they/them</string>
-    <string name="accept_terms">I accept the terms and I\'m old enough to use ysocial.</string>
+    <string name="accept_terms">I accept the terms and I\'m at least 16 years old.</string>
     <string name="terms_updated_title">The terms have changed</string>
     <string name="terms_updated_body">Accept the current terms to keep using ysocial.</string>
     <string name="error_invalid_handle">That handle isn\'t available.</string>
