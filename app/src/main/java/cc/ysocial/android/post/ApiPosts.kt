@@ -15,6 +15,19 @@ fun ApiPost.toPost() = Post(
     liked = liked,
     reposted = reposted,
     parentId = parentId,
+    replyTo = replyTo,
+    editedAt = editedAtMillis,
+    mentions = mentions,
+    topics = topics,
+    attachments = PostAttachments(
+        images = images,
+        gif = gif,
+        voice = voice,
+        song = song,
+        poll = poll,
+        quote = quote,
+        voiceChat = voiceChat,
+    ),
 )
 
 fun User.toAuthor() = PostAuthor(displayName = displayName, handle = handle, avatarUrl = avatarUrl)

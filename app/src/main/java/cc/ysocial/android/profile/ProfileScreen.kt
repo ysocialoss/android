@@ -43,6 +43,7 @@ import cc.ysocial.android.post.PostCard
 import cc.ysocial.android.ui.components.UserAvatar
 import cc.ysocial.android.ui.components.ProfileDivider
 import cc.ysocial.android.ui.theme.YsocialTheme
+import cc.ysocial.shared.contract.BannerCrop
 import com.composables.icons.lucide.R as LucideR
 import java.util.Calendar
 import java.util.Date
@@ -55,6 +56,8 @@ fun ProfileScreen(
     displayName: String = "whz",
     handle: String = "whz",
     avatarUrl: String? = null,
+    bannerUrl: String? = null,
+    bannerCrop: BannerCrop? = null,
     pronouns: String = "",
     bio: String = "Hi, my name is whz!",
     /** `null` while unknown: the label is left out. */
@@ -74,6 +77,17 @@ fun ProfileScreen(
     /** Why the tabs couldn't be loaded, shown with a retry button instead of them. */
     errorMessage: String? = null,
     onRetry: () -> Unit = {},
+    /**
+     * Someone else's profile: a back button replaces the account's own edit, changelog and settings
+     * buttons.
+     */
+    onBack: (() -> Unit)? = null,
+    /** They follow the viewer: "Follows you" next to the handle. */
+    followsYou: Boolean = false,
+    /** Shown across from the avatar, under the banner, e.g. the follow button. */
+    headerAction: (@Composable () -> Unit)? = null,
+    /** Shown instead of the tabs' contents, e.g. when the account is blocked or banned. */
+    notice: String? = null,
 ) {
     val tabPager = rememberPagerState(pageCount = { ProfileTab.entries.size })
     val scope = rememberCoroutineScope()
@@ -83,33 +97,43 @@ fun ProfileScreen(
     ) {
         item(key = "header") {
             Column(modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-                // IconButton insets its 24dp icon by 12dp; 4dp more puts the icon edge on the
-                // banner's 16dp margin.
-                Row(modifier = Modifier.align(Alignment.End).padding(end = 4.dp)) {
-                    IconButton(onClick = onEditProfileClick) {
+                if (onBack != null) {
+                    // Lines the arrow's edge up with the banner's 16dp margin, like the actions below.
+                    IconButton(onClick = onBack, modifier = Modifier.padding(start = 4.dp)) {
                         Icon(
-                            painter = painterResource(LucideR.drawable.lucide_ic_pen),
-                            contentDescription = stringResource(R.string.edit_profile),
+                            painter = painterResource(LucideR.drawable.lucide_ic_arrow_left),
+                            contentDescription = stringResource(R.string.back),
                         )
                     }
-                    IconButton(onClick = onChangelogClick) {
-                        Icon(
-                            painter = painterResource(LucideR.drawable.lucide_ic_megaphone),
-                            contentDescription = stringResource(R.string.changelog),
-                        )
-                    }
-                    IconButton(onClick = onSettingsClick) {
-                        Icon(
-                            painter = painterResource(LucideR.drawable.lucide_ic_settings),
-                            contentDescription = stringResource(R.string.settings),
-                        )
+                } else {
+                    // IconButton insets its 24dp icon by 12dp; 4dp more puts the icon edge on the
+                    // banner's 16dp margin.
+                    Row(modifier = Modifier.align(Alignment.End).padding(end = 4.dp)) {
+                        IconButton(onClick = onEditProfileClick) {
+                            Icon(
+                                painter = painterResource(LucideR.drawable.lucide_ic_pen),
+                                contentDescription = stringResource(R.string.edit_profile),
+                            )
+                        }
+                        IconButton(onClick = onChangelogClick) {
+                            Icon(
+                                painter = painterResource(LucideR.drawable.lucide_ic_megaphone),
+                                contentDescription = stringResource(R.string.changelog),
+                            )
+                        }
+                        IconButton(onClick = onSettingsClick) {
+                            Icon(
+                                painter = painterResource(LucideR.drawable.lucide_ic_settings),
+                                contentDescription = stringResource(R.string.settings),
+                            )
+                        }
                     }
                 }
                 Column(modifier = Modifier.padding(horizontal = 16.dp)) {
                     // Same proportions as the web profile: 3:1 banner, 64dp avatar hanging 32dp below it
                     // with a 4dp ring in the page colour, and 48dp between the banner and the name.
                     Box(modifier = Modifier.padding(bottom = 48.dp)) {
-                        ProfileBanner(modifier = Modifier.fillMaxWidth())
+                        ProfileBanner(modifier = Modifier.fillMaxWidth(), url = bannerUrl, crop = bannerCrop)
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomStart)
@@ -121,17 +145,37 @@ fun ProfileScreen(
                         ) {
                             UserAvatar(url = avatarUrl, modifier = Modifier.fillMaxSize())
                         }
+                        if (headerAction != null) {
+                            // In the 48dp gap under the banner, across from the avatar.
+                            Box(modifier = Modifier.align(Alignment.BottomEnd).offset(y = 44.dp)) {
+                                headerAction()
+                            }
+                        }
                     }
                     Text(
                         text = displayName,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    Text(
-                        text = "@$handle",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "@$handle",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (followsYou) {
+                            Text(
+                                text = stringResource(R.string.follows_you),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .padding(start = 8.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
                     if (pronouns.isNotBlank()) {
                         Text(
                             text = pronouns,
@@ -171,10 +215,11 @@ fun ProfileScreen(
         }
         item(key = "tabs") {
             ProfileTabs(
-                selected = ProfileTab.entries[tabPager.currentPage],
+                labels = ProfileTab.entries.map { stringResource(it.label) },
+                selected = tabPager.currentPage,
                 position = { tabPager.currentPage + tabPager.currentPageOffsetFraction },
-                onSelect = { tab ->
-                    scope.launch { tabPager.animateScrollToPage(tab.ordinal, animationSpec = TabSlide) }
+                onSelect = { index ->
+                    scope.launch { tabPager.animateScrollToPage(index, animationSpec = TabSlide) }
                 },
             )
         }
@@ -201,6 +246,12 @@ fun ProfileScreen(
                         )
                         OutlinedButton(onClick = onRetry) { Text(stringResource(R.string.try_again)) }
                     }
+                    notice != null -> Text(
+                        text = notice,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp),
+                    )
                     else -> ProfileTabPage(tab = ProfileTab.entries[page], feed = feed)
                 }
             }
@@ -222,7 +273,7 @@ private fun ProfileTabPage(tab: ProfileTab, feed: ProfileFeed) {
             ProfileTab.Replies -> feed.replies.forEach { thread ->
                 key(thread.reply.id) {
                     thread.parent?.let { PostCard(post = it, connectToNext = true) }
-                    PostCard(post = thread.reply, connectFromPrev = thread.parent != null)
+                    PostCard(post = thread.reply, connectFromPrev = thread.parent != null, showReplyContext = thread.parent == null)
                     ProfileDivider()
                 }
             }

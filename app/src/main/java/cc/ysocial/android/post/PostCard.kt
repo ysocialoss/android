@@ -11,14 +11,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import cc.ysocial.android.ui.theme.ExtraColors
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import cc.ysocial.android.R
 import cc.ysocial.android.ui.components.UserAvatar
 
 internal val AvatarSize = 36.dp
@@ -28,9 +35,10 @@ private val CardPadding = 12.dp
 internal val ActionPadding = 6.dp
 
 /**
- * One post, laid out like the web PostCard: 36dp avatar, name · @handle · time, text, then
- * like / reply / repost counts. [connectFromPrev] and [connectToNext] draw the thread line that
- * joins a reply to the post above it.
+ * One post: 36dp avatar, name · @handle · time, text and
+ * attachments, then like / reply / repost counts. [connectFromPrev] and [connectToNext] draw the
+ * thread line that joins a reply to the post above it. [showReplyContext] adds "Replying to
+ * @handle" to replies, for lists that don't show the parent above them.
  */
 @Composable
 fun PostCard(
@@ -39,6 +47,7 @@ fun PostCard(
     repostedBy: PostAuthor? = null,
     connectFromPrev: Boolean = false,
     connectToNext: Boolean = false,
+    showReplyContext: Boolean = true,
 ) {
     val lineColor = MaterialTheme.colorScheme.outlineVariant
     val openPost = LocalOpenPost.current
@@ -63,7 +72,9 @@ fun PostCard(
     ) {
         if (repostedBy != null) RepostHeader(by = repostedBy)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            UserAvatar(url = post.author.avatarUrl, modifier = Modifier.size(AvatarSize))
+            val openProfile = LocalOpenProfile.current
+            val toProfile = if (openProfile != null) Modifier.clickable { openProfile(post.author.handle) } else Modifier
+            UserAvatar(url = post.author.avatarUrl, modifier = Modifier.size(AvatarSize).then(toProfile))
             Column(modifier = Modifier.weight(1f)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -72,7 +83,7 @@ fun PostCard(
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.alignByBaseline().weight(1f, fill = false),
+                        modifier = Modifier.alignByBaseline().weight(1f, fill = false).then(toProfile),
                     )
                     Text(
                         text = "@${post.author.handle}",
@@ -89,16 +100,36 @@ fun PostCard(
                         maxLines = 1,
                         modifier = Modifier.alignByBaseline(),
                     )
+                    if (post.editedAt != null && !post.pending) EditedButton(post.id, Modifier.align(Alignment.CenterVertically))
                 }
-                Text(
-                    text = post.text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
+                if (showReplyContext) post.replyTo?.let { ReplyContext(it.handle) }
+                PostBody(post = post, textStyle = PostTextStyle, modifier = Modifier.padding(top = 4.dp))
                 PostActions(post = post, modifier = Modifier.padding(top = 6.dp))
             }
         }
     }
+}
+
+/** "Replying to @handle", with the handle styled as a mention. */
+@Composable
+internal fun ReplyContext(handle: String, modifier: Modifier = Modifier.padding(top = 2.dp)) {
+    val full = stringResource(R.string.replying_to, handle)
+    val mention = ExtraColors.current.mention
+    val text = remember(full, handle, mention) {
+        val at = full.lastIndexOf("@$handle")
+        buildAnnotatedString {
+            append(full)
+            if (at >= 0) addStyle(SpanStyle(color = mention, fontWeight = FontWeight.Medium), at, at + handle.length + 1)
+        }
+    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier,
+    )
 }
 
 /** How a pending post (still being sent) is dimmed. */
@@ -106,3 +137,6 @@ internal const val PendingAlpha = 0.55f
 
 /** Opens a post's own view by id. Provided by the app; previews leave it null and cards aren't clickable. */
 val LocalOpenPost = staticCompositionLocalOf<((String) -> Unit)?> { null }
+
+/** Opens someone's profile by handle. Provided by the app; previews leave it null. */
+val LocalOpenProfile = staticCompositionLocalOf<((String) -> Unit)?> { null }

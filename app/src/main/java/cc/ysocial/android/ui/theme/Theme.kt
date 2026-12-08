@@ -9,6 +9,10 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
@@ -104,9 +108,46 @@ fun YsocialTheme(
         baseScheme
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+    val extra = if (darkTheme) DarkExtraColors else LightExtraColors
+    CompositionLocalProvider(LocalExtraColors provides extra) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = Typography,
+            content = content
+        )
+    }
 }
+
+/** ysocial colours that have no Material role. Read them through [ExtraColors.current]. */
+@Immutable
+data class ExtraColors(
+    /** @mentions and "Read more". */
+    val mention: Color,
+    val mentionSurface: Color,
+    val linkChip: Color,
+    val linkChipSurface: Color,
+    val topic: Color,
+) {
+    companion object {
+        val current: ExtraColors
+            @Composable @ReadOnlyComposable get() = LocalExtraColors.current
+    }
+}
+
+private val LightExtraColors = ExtraColors(
+    mention = LightMention,
+    mentionSurface = LightMentionSurface,
+    linkChip = LightLinkChip,
+    linkChipSurface = LinkChipSurface,
+    topic = LightTopic,
+)
+
+private val DarkExtraColors = ExtraColors(
+    mention = DarkMention,
+    mentionSurface = DarkMentionSurface,
+    linkChip = DarkLinkChip,
+    linkChipSurface = LinkChipSurface,
+    topic = DarkTopic,
+)
+
+private val LocalExtraColors = staticCompositionLocalOf { LightExtraColors }

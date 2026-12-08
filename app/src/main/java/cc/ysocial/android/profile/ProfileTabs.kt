@@ -19,7 +19,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -35,16 +34,17 @@ internal val TabSlide = tween<Float>(durationMillis = 300, easing = CubicBezierE
  */
 @Composable
 fun ProfileTabs(
-    selected: ProfileTab,
+    labels: List<String>,
+    selected: Int,
     position: () -> Float,
-    onSelect: (ProfileTab) -> Unit,
+    onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val tabs = ProfileTab.entries
+    val tabs = labels
     Box(modifier = modifier.fillMaxWidth()) {
         Row(modifier = Modifier.fillMaxWidth().selectableGroup()) {
-            tabs.forEach { tab ->
-                val isSelected = tab == selected
+            tabs.forEachIndexed { index, label ->
+                val isSelected = index == selected
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -52,12 +52,12 @@ fun ProfileTabs(
                         .selectable(
                             selected = isSelected,
                             role = Role.Tab,
-                            onClick = { onSelect(tab) },
+                            onClick = { onSelect(index) },
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = stringResource(tab.label),
+                        text = label,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                         color = if (isSelected) {

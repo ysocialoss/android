@@ -13,8 +13,10 @@ import cc.ysocial.android.auth.KeystoreTokenStore
 import cc.ysocial.android.auth.SessionController
 import cc.ysocial.android.home.HomeFeedController
 import cc.ysocial.android.auth.AuthState
+import cc.ysocial.android.post.PostAudioPlayer
 import cc.ysocial.android.post.PostAuthor
 import cc.ysocial.android.post.PostInteractions
+import cc.ysocial.android.post.PostMedia
 import cc.ysocial.android.realtime.RealtimeController
 import cc.ysocial.shared.api.AuthApi
 import cc.ysocial.shared.api.DmSocket
@@ -23,6 +25,7 @@ import cc.ysocial.shared.api.PostsApi
 import cc.ysocial.shared.api.FeedApi
 import cc.ysocial.shared.api.GifsApi
 import cc.ysocial.shared.api.ProfilesApi
+import cc.ysocial.shared.api.SongsApi
 import cc.ysocial.shared.network.HttpClientFactory
 import cc.ysocial.shared.network.SessionAuth
 import io.ktor.client.HttpClient
@@ -36,7 +39,7 @@ import kotlinx.coroutines.MainScope
 /** Holds what lives as long as the process: the API client and the signed-in session. */
 class YsocialApp : Application(), SingletonImageLoader.Factory {
 
-    /** Coil, with animated GIF / WebP support for GIFs in Messages. */
+    /** Coil, with animated GIF / WebP support for GIFs in posts and Messages. */
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
             .components {
@@ -68,6 +71,10 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
     lateinit var posts: PostsApi
         private set
 
+    /** Media and link previews for post attachments, and the player for their audio. */
+    lateinit var postMedia: PostMedia
+        private set
+
     /** How this phone is listed among the account's chat devices, e.g. "Google Pixel 9". */
     private fun deviceLabel(): String {
         val maker = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
@@ -84,6 +91,7 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
         )
         val scope = MainScope()
         posts = PostsApi(httpClient)
+        postMedia = PostMedia(BuildConfig.API_URL, httpClient, posts, SongsApi(httpClient), PostAudioPlayer(this, scope))
         profiles = ProfilesApi(httpClient)
         homeFeed = HomeFeedController(FeedApi(httpClient), posts, scope)
         session = SessionController(
@@ -125,7 +133,11 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) = realtime.start()
 
-            override fun onStop(owner: LifecycleOwner) = realtime.stop()
+            override fun onStop(owner: LifecycleOwner) {
+                realtime.stop()
+                // Nothing shows what's playing once the app is gone, so it doesn't keep playing.
+                postMedia.audio.pause()
+            }
         })
     }
 }

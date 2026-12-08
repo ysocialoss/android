@@ -57,6 +57,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import cc.ysocial.android.R
+import cc.ysocial.android.ui.components.Waveform
+import cc.ysocial.android.ui.components.clock
 import cc.ysocial.shared.dm.DmMessage
 import cc.ysocial.shared.dm.DmPayload
 import cc.ysocial.shared.dm.LinkPreview
@@ -250,25 +252,6 @@ private fun VoiceView(voice: MessageVoice, own: Boolean, thread: ThreadControlle
                 color = tint,
                 style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier.padding(end = 8.dp),
-            )
-        }
-    }
-}
-
-fun clock(seconds: Int) = "%d:%02d".format(seconds / 60, seconds % 60)
-
-@Composable
-fun Waveform(wave: List<Double>?, progress: Float, color: Color, modifier: Modifier = Modifier) {
-    val bars = wave?.takeIf { it.isNotEmpty() } ?: List(36) { 0.35 + 0.3 * kotlin.math.abs(kotlin.math.sin(it * 1.7)) }
-    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-        bars.forEachIndexed { index, level ->
-            val played = index.toFloat() / bars.size < progress
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight(level.toFloat().coerceIn(0.12f, 1f))
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(if (played) color else color.copy(alpha = 0.45f)),
             )
         }
     }

@@ -248,7 +248,7 @@ private fun ThreadList(thread: LoadedThread, scrollTo: String?, onScrolled: () -
         contentPadding = PaddingValues(bottom = 16.dp),
     ) {
         items(thread.ancestors, key = { "up:" + it.id }) { post ->
-            PostCard(post = post, connectFromPrev = post !== thread.ancestors.first(), connectToNext = true)
+            PostCard(post = post, connectFromPrev = post !== thread.ancestors.first(), connectToNext = true, showReplyContext = false)
         }
         item(key = "post:" + thread.post.id) {
             FocusedPost(thread.post, connectFromPrev = thread.ancestors.isNotEmpty())
@@ -271,7 +271,7 @@ private fun ThreadList(thread: LoadedThread, scrollTo: String?, onScrolled: () -
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 }
                 Box(modifier = Modifier.padding(start = (depth - 1) * 20.dp).nestingGuides(depth)) {
-                    PostCard(post = reply)
+                    PostCard(post = reply, showReplyContext = false)
                 }
                 if (beyond && openPost != null) {
                     Text(
@@ -328,7 +328,12 @@ private fun FocusedPost(post: Post, connectFromPrev: Boolean) {
             }
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp - ActionPadding),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        val openProfile = LocalOpenProfile.current
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = if (openProfile != null) Modifier.clickable { openProfile(post.author.handle) } else Modifier,
+        ) {
             UserAvatar(post.author.avatarUrl, Modifier.size(44.dp))
             Column {
                 Text(
@@ -341,13 +346,15 @@ private fun FocusedPost(post: Post, connectFromPrev: Boolean) {
                 Text("@" + post.author.handle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Text(post.text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 12.dp))
-        Text(
-            DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(post.createdAt)),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 12.dp),
-        )
+        PostBody(post = post, textStyle = FocusedPostTextStyle, modifier = Modifier.padding(top = 12.dp))
+        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(post.createdAt)),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (post.editedAt != null && !post.pending) EditedButton(post.id, Modifier.padding(start = 4.dp))
+        }
         PostActions(post = post, modifier = Modifier.padding(top = 6.dp))
     }
 }

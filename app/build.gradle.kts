@@ -5,6 +5,19 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// Version code: the android repo's commit count, so every committed build is newer than the last.
+// Override with -Pysocial.versionCode=N to rebuild without a new commit.
+val gitVersionCode: Int = providers.gradleProperty("ysocial.versionCode").orNull?.toIntOrNull()
+    ?: runCatching {
+        providers.exec {
+            commandLine("git", "rev-list", "--count", "HEAD")
+            workingDir = rootProject.projectDir
+        }.standardOutput.asText.get().trim().toInt()
+    }.getOrDefault(1)
+
+val localProps = rootProject.file("local.properties").takeIf { it.exists() }
+    ?.let { file -> Properties().apply { file.inputStream().use(::load) } }
+
 android {
     namespace = "cc.ysocial.android"
     compileSdk {
@@ -16,16 +29,21 @@ android {
         // ../shared needs 24.
         minSdk = 24
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = gitVersionCode
+        versionName = "0.1.$gitVersionCode"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     // API base URL. Debug defaults to the API on this PC, reached from a USB or wireless-adb device
     // through `adb reverse tcp:3100 tcp:3100`. Override with `ysocial.apiUrl=` in local.properties.
-    val localApiUrl = rootProject.file("local.properties").takeIf { it.exists() }
-        ?.let { file -> Properties().apply { file.inputStream().use(::load) }.getProperty("ysocial.apiUrl") }
+    val localApiUrl = localProps?.getProperty("ysocial.apiUrl")
+
+    // Forced update for test builds: release checks this manifest and blocks the app while a newer
+    // build is listed. For the public release, set the default to "" (or `ysocial.updateManifestUrl=`
+    // in local.properties) and the check disappears.
+    val updateManifestUrl = localProps?.getProperty("ysocial.updateManifestUrl")
+        ?: "https://raw.githubusercontent.com/ysocialoss/android-testing-releases/main/latest.json"
 
     // Release signing from android/keystore.properties (gitignored). Without it, release is unsigned.
     val keystoreProps = rootProject.file("keystore.properties").takeIf { it.exists() }
@@ -44,10 +62,15 @@ android {
 
     buildTypes {
         debug {
+            // Same key as release when there is one, so a debug build installs over the release
+            // build on a phone (and the other way round) without uninstalling it first.
+            if (keystoreProps != null) signingConfig = signingConfigs.getByName("release")
             buildConfigField("String", "API_URL", "\"${localApiUrl ?: "http://localhost:3100"}\"")
+            buildConfigField("String", "UPDATE_MANIFEST_URL", "\"\"")
         }
         release {
             buildConfigField("String", "API_URL", "\"https://ysocial.cc\"")
+            buildConfigField("String", "UPDATE_MANIFEST_URL", "\"$updateManifestUrl\"")
             if (keystoreProps != null) signingConfig = signingConfigs.getByName("release")
             optimization {
                 enable = true
@@ -81,6 +104,7 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     implementation(libs.coil.gif)
+    implementation(libs.telephoto.zoomable.image.coil3)
     implementation(libs.icons.lucide)
     implementation(libs.haze)
     implementation(libs.haze.blur)

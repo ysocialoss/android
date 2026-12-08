@@ -74,6 +74,15 @@ cd android
 
 Release builds are signed from `keystore.properties` in this folder (gitignored), with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. Without that file the release build is unsigned.
 
+### Test builds and forced updates
+
+While testing, release builds check `latest.json` in [`ysocialoss/android-testing-releases`](https://github.com/ysocialoss/android-testing-releases) on every launch and resume. If it lists a newer `versionCode`, the app is blocked behind an "Update required" screen whose button downloads the new APK. If the check fails (offline, host down), the app opens normally. Debug builds never check.
+
+- `versionCode` is the commit count of this repo (`-Pysocial.versionCode=N` overrides it), so commit before building a test release.
+- To publish one, clone the releases repo next to this one and run `scripts/release-test.sh --publish "optional notes"`. It builds, copies `apks/ysocial-<code>.apk`, writes `latest.json`, and commits and pushes both to `main`. Without `--publish` it only stages them; `scripts/publish-test.sh` pushes what's staged.
+- `ysocial.updateManifestUrl=` in `local.properties` points the check elsewhere; leave it empty to turn it off.
+- **Before the public release**, set the `updateManifestUrl` default in `app/build.gradle.kts` to `""`.
+
 
 ## Contributing
 

@@ -32,6 +32,7 @@ import cc.ysocial.android.navigation.MainScreen
 import cc.ysocial.android.post.LocalPostInteractions
 import cc.ysocial.android.post.PostInteractions
 import cc.ysocial.android.post.LocalOpenPost
+import cc.ysocial.android.post.LocalPostMedia
 import cc.ysocial.android.post.PostScreen
 import cc.ysocial.android.post.LocalReplyHandler
 import cc.ysocial.android.post.Post
@@ -54,11 +55,14 @@ import cc.ysocial.android.post.interactionErrorMessage
 import cc.ysocial.shared.network.ApiError
 import cc.ysocial.android.navigation.SignedInAccount
 import cc.ysocial.android.profile.AccountProfileScreen
+import cc.ysocial.android.profile.UserProfileScreen
+import cc.ysocial.android.post.LocalOpenProfile
 import cc.ysocial.shared.contract.ProfilePage
 import cc.ysocial.shared.api.ProfilesApi
 import cc.ysocial.android.settings.AppearanceSettings
 import cc.ysocial.android.settings.isDark
 import cc.ysocial.android.ui.theme.YsocialTheme
+import cc.ysocial.android.update.UpdateGate
 
 // Same scrims enableEdgeToEdge() uses by default for 3-button navigation.
 private val LightNavScrim = android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
@@ -86,16 +90,20 @@ class MainActivity : ComponentActivity() {
             }
             YsocialTheme(darkTheme = dark, oledBlack = appearance.oledDark) {
                 val app = application as YsocialApp
-                AuthGate(
-                    session = session,
-                    profiles = app.profiles,
-                    homeFeed = app.homeFeed,
-                    interactions = app.postInteractions,
-                    realtime = app.realtime,
-                    dm = app.dm,
-                    posts = app.posts,
-                    appearance = appearance,
-                )
+                UpdateGate {
+                    CompositionLocalProvider(LocalPostMedia provides app.postMedia) {
+                        AuthGate(
+                            session = session,
+                            profiles = app.profiles,
+                            homeFeed = app.homeFeed,
+                            interactions = app.postInteractions,
+                            realtime = app.realtime,
+                            dm = app.dm,
+                            posts = app.posts,
+                            appearance = appearance,
+                        )
+                    }
+                }
             }
         }
     }
@@ -170,11 +178,15 @@ private fun AuthGate(
             actionError = null
         }
     }
-    // Open post views, newest on top; back closes the top one. "r:" marks one opened to reply.
+    // Open post and profile views, newest on top; back closes the top one. "r:" marks a post opened
+    // to reply, "u:" a profile by handle.
     val postStack = rememberSaveable(saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() })) {
         mutableStateListOf<String>()
     }
     val openPost: (String) -> Unit = { id -> if (postStack.lastOrNull()?.removePrefix("r:") != id) postStack.add(id) }
+    val openProfile: (String) -> Unit = { handle ->
+        if (!postStack.lastOrNull().equals("u:$handle", ignoreCase = true)) postStack.add("u:$handle")
+    }
     // Outside a post view, the reply button opens the post's view ready to reply.
     val replyTo: (Post) -> Unit = { post ->
         if (!interactions.canReply) interactions.promptForAccess() else postStack.add("r:" + post.id)
@@ -188,6 +200,7 @@ private fun AuthGate(
         CompositionLocalProvider(
             LocalPostInteractions provides interactions,
             LocalOpenPost provides openPost,
+            LocalOpenProfile provides openProfile,
             LocalReplyHandler provides replyTo,
         ) {
             MainScreen(
@@ -219,12 +232,21 @@ private fun AuthGate(
         CompositionLocalProvider(
             LocalPostInteractions provides interactions,
             LocalOpenPost provides openPost,
+            LocalOpenProfile provides openProfile,
             LocalReplyHandler provides replyTo,
         ) {
             // Keyed by position, so each stacked view keeps its own scroll and loaded thread.
             postStack.forEachIndexed { index, entry ->
                 key(index, entry) {
-                    if (index == postStack.lastIndex) {
+                    if (index == postStack.lastIndex && entry.startsWith("u:")) {
+                        UserProfileScreen(
+                            handle = entry.removePrefix("u:"),
+                            api = profiles,
+                            onBack = { postStack.removeAt(postStack.lastIndex) },
+                            viewerHandle = account?.handle,
+                            cache = profileCache,
+                        )
+                    } else if (index == postStack.lastIndex) {
                         PostScreen(
                             postId = entry.removePrefix("r:"),
                             api = posts,

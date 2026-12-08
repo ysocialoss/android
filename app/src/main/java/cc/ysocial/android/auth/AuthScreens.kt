@@ -254,7 +254,7 @@ private fun ErrorText(error: AuthError?) {
 }
 
 @Composable
-private fun AuthPage(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun AuthPage(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             modifier = Modifier

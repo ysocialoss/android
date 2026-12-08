@@ -52,6 +52,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import cc.ysocial.android.R
+import cc.ysocial.android.ui.components.Waveform
+import cc.ysocial.android.ui.components.clock
 import cc.ysocial.shared.api.GifItem
 import cc.ysocial.shared.api.GifsApi
 import cc.ysocial.shared.dm.DmPayload

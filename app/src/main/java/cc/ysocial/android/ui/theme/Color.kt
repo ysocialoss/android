@@ -37,3 +37,20 @@ val DarkMention = Color(0xFF45E77A)
 // Post action colours, same as the web (Tailwind v4 red-500 / green-500).
 val LikeRed = Color(0xFFFB2C36)
 val RepostGreen = Color(0xFF00C950)
+
+// Mention highlight behind @handles (--mention-surface), approximated from oklch.
+val LightMentionSurface = Color(0x2433C25E)
+val DarkMentionSurface = Color(0x2945D776)
+
+// Link chips (Tailwind blue-500 at 10%; text blue-700 / blue-300) and #topics (blue-600 / blue-400).
+val LinkChipSurface = Color(0x1A3B82F6)
+val LightLinkChip = Color(0xFF1D4ED8)
+val DarkLinkChip = Color(0xFF93C5FD)
+val LightTopic = Color(0xFF2563EB)
+val DarkTopic = Color(0xFF60A5FA)
+
+// Voice messages (green-500) and the live voice chat card (green-800 to neutral-950).
+val VoiceGreen = Color(0xFF22C55E)
+val VoiceChatGreen = Color(0xFF166534)
+val VoiceChatDeep = Color(0xFF0A2514)
+val VoiceChatBlack = Color(0xFF0A0A0A)

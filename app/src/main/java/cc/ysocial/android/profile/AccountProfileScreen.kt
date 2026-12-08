@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import cc.ysocial.android.R
@@ -13,7 +14,9 @@ import cc.ysocial.android.navigation.SignedInAccount
 import cc.ysocial.android.post.PostAuthor
 import cc.ysocial.android.post.toAuthor
 import cc.ysocial.android.post.toPost
+import cc.ysocial.android.post.LocalOpenProfile
 import cc.ysocial.shared.api.ProfilesApi
+import cc.ysocial.shared.contract.ConnectionList
 import cc.ysocial.shared.contract.ProfilePage
 import cc.ysocial.shared.network.ApiError
 import java.util.Date
@@ -42,6 +45,7 @@ fun AccountProfileScreen(
         }
     }
 
+    var sheet by rememberSaveable(account.handle) { mutableStateOf<ConnectionList?>(null) }
     val loaded = page
     val profile = loaded?.profile
     val failed = error?.takeIf { loaded == null }
@@ -49,6 +53,8 @@ fun AccountProfileScreen(
         displayName = profile?.displayName ?: account.displayName,
         handle = profile?.handle ?: account.handle,
         avatarUrl = profile?.avatarUrl ?: account.avatarUrl,
+        bannerUrl = profile?.bannerUrl,
+        bannerCrop = profile?.bannerCrop,
         pronouns = profile?.pronouns ?: account.pronouns,
         bio = profile?.bio.orEmpty(),
         joined = profile?.let { Date(it.createdAtMillis) },
@@ -56,14 +62,27 @@ fun AccountProfileScreen(
         followerCount = profile?.followerCount,
         followingCount = profile?.followingCount,
         postCount = profile?.postCount,
+        onFollowersClick = { sheet = ConnectionList.Followers },
+        onFollowingClick = { sheet = ConnectionList.Following },
         onSettingsClick = onSettingsClick,
         loading = loaded == null && error == null,
         errorMessage = failed?.let { "${stringResource(R.string.profile_load_failed)} (${it.traceCode})" },
         onRetry = { attempt++ },
     )
+    sheet?.let { list ->
+        ConnectionsSheet(
+            handle = account.handle,
+            initial = list,
+            api = api,
+            onDismiss = { sheet = null },
+            onOpenProfile = LocalOpenProfile.current,
+            // Following or unfollowing from the drawer changes the following count.
+            onFollowChanged = { attempt++ },
+        )
+    }
 }
 
-private fun ProfilePage.toFeed(): ProfileFeed {
+internal fun ProfilePage.toFeed(): ProfileFeed {
     val owner = PostAuthor(displayName = profile.displayName, handle = profile.handle, avatarUrl = profile.avatarUrl)
     return ProfileFeed(
         posts = posts.map { it.toPost() },
