@@ -17,3 +17,4 @@ local.properties
 # Release signing (see app/build.gradle.kts)
 keystore.properties
 *.jks
+/.kotlin
