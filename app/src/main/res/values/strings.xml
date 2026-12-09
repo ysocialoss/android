@@ -152,8 +152,7 @@
     <string name="accept">Accept</string>
     <string name="decline">Decline</string>
     <string name="request_progress">Message request: %1$d of 3 messages sent. They can reply once they accept.</string>
-    <string name="identity_changed">%1$s\'s security code changed. This happens when they reset Messages, or if someone else got involved. Compare it with them before you trust it: %2$s</string>
-    <string name="trust_new_code">Trust new code</string>
+    <string name="identity_unverified">%1$s\'s security code could not be verified, so messages can\'t be sent right now.</string>
     <string name="is_typing">%1$s is typing…</string>
     <string name="no_messages_yet">No messages yet. Say hi!</string>
     <string name="encrypted_note">Messages are end-to-end encrypted.</string>
@@ -185,7 +184,7 @@
     <string name="dm_attach">Attach</string>
     <string name="dm_chat_info">Chat info</string>
     <string name="dm_close_chat">Close conversation</string>
-    <string name="dm_code_changed">Changed</string>
+    <string name="dm_code_changed">Not verified</string>
     <string name="dm_conversation_info">Conversation info</string>
     <string name="dm_copy_text">Copy text</string>
     <string name="dm_create_recovery">Create recovery key</string>
@@ -276,6 +275,8 @@
     <string name="dm_system_added_names">%1$s added %2$s</string>
     <string name="dm_system_promoted">%1$s made %2$s an owner</string>
     <string name="dm_system_removed_names">%1$s removed %2$s</string>
+    <string name="dm_system_code_changed">%1$s\'s security code changed. Tap to view.</string>
+    <string name="dm_system_code_changed_direct">Your security code with %1$s changed. Tap to view.</string>
     <string name="dm_system_renamed_to">%1$s renamed the group to “%2$s”</string>
     <string name="dm_this_phone">This phone</string>
     <string name="dm_turn_on_messages">Turn on messages</string>

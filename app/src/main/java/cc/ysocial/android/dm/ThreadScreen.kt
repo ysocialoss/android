@@ -188,6 +188,7 @@ fun ThreadScreen(
                         media = media,
                         readReceipts = dm.preferences?.readReceipts != false,
                         onActions = { actionsFor = it },
+                        onInfo = { infoOpen = true },
                     )
                 }
             }
@@ -295,6 +296,7 @@ private fun MessageList(
     media: MessageMedia,
     readReceipts: Boolean,
     onActions: (DmMessage) -> Unit,
+    onInfo: () -> Unit,
 ) {
     val listState = rememberLazyListState()
     // Newest at the bottom: the list is reversed, so index 0 is the newest.
@@ -361,6 +363,7 @@ private fun MessageList(
                 selfId = thread.selfId,
                 readers = if (message.id == seen?.id) seen.readBy.map { it.userId }.filter { it != thread.selfId }.distinct() else emptyList(),
                 onActions = { onActions(message) },
+                onInfo = onInfo,
             )
         }
         if (thread.loadingOlder) {
@@ -433,8 +436,14 @@ private fun MessageRow(
     /** Who has read this message (the viewer's newest read one); empty everywhere else. */
     readers: List<String>,
     onActions: () -> Unit,
+    /** Opens the conversation info with everyone's security code. */
+    onInfo: () -> Unit,
 ) {
     val system = message.system
+    if (system?.type == SystemEvent.IDENTITY_CHANGED) {
+        SecurityCodeNote(systemText(system, context), onInfo)
+        return
+    }
     if (system != null) {
         Caption(systemText(system, context), own = false, center = true)
         return
@@ -553,6 +562,9 @@ private fun systemText(event: SystemEvent, context: ConversationContext): String
         "removed" -> if (targets.isEmpty()) stringResource(R.string.system_removed, actor) else stringResource(R.string.dm_system_removed_names, actor, targets)
         "left" -> stringResource(R.string.system_left, actor)
         "renamed" -> event.name?.let { stringResource(R.string.dm_system_renamed_to, actor, it) } ?: stringResource(R.string.system_renamed, actor)
+        SystemEvent.IDENTITY_CHANGED ->
+            if (context.isGroup) stringResource(R.string.dm_system_code_changed, actor)
+            else stringResource(R.string.dm_system_code_changed_direct, actor)
         "promoted" -> if (targets.isEmpty()) stringResource(R.string.system_role, actor) else stringResource(R.string.dm_system_promoted, actor, targets)
         else -> stringResource(R.string.system_role, actor)
     }
@@ -578,6 +590,28 @@ private fun Bubble(text: AnnotatedString, own: Boolean, faded: Boolean = false, 
             fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
         )
+    }
+}
+
+/** A tappable note that someone's security code changed, like WhatsApp's; it opens the codes. */
+@Composable
+private fun SecurityCodeNote(text: String, onClick: () -> Unit) {
+    Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+            onClick = onClick,
+            modifier = Modifier.widthIn(max = 320.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Icon(painterResource(LucideR.drawable.lucide_ic_shield), null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 
@@ -684,9 +718,7 @@ private fun ThreadFooter(thread: ThreadController, context: ConversationContext,
         }
         val declinedByMe = !context.isGroup && context.inviteStatus == InviteStatus.Declined && context.invitedBy != null && context.invitedBy != context.self.id
         when {
-            changed != null -> Banner(stringResource(R.string.identity_changed, context.peer.displayName, context.peerCode)) {
-                Button(onClick = thread::trustNewCode, enabled = !thread.busy) { Text(stringResource(R.string.trust_new_code)) }
-            }
+            changed != null -> Banner(stringResource(R.string.identity_unverified, context.peer.displayName))
             context.awaitingAnswer -> Banner(stringResource(R.string.invite_body, context.nameOf(context.invitedBy!!) ?: stringResource(R.string.someone))) {
                 OutlinedButton(onClick = { thread.respond(false, onDeclined) }, enabled = !thread.busy) { Text(stringResource(R.string.decline)) }
                 Button(onClick = { thread.respond(true) {} }, enabled = !thread.busy) { Text(stringResource(R.string.accept)) }

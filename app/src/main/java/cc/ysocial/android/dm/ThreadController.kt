@@ -396,14 +396,6 @@ class ThreadController(
         if (accept) onChanged() else onDeclined()
     }
 
-    /** The user compared the contact's new security code and trusts it. */
-    fun trustNewCode() = act {
-        val context = context ?: return@act
-        session.confirmPeer(context)
-        this.context = session.context(conversationId, device)
-        load()
-    }
-
     fun rename(name: String?) = act {
         session.api.rename(conversationId, name, device)
         onChanged()
