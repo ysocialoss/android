@@ -68,9 +68,17 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 
 /** Searches GIFs (trending when the search is empty) and sends the one tapped. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GifPickerSheet(gifs: GifsApi, baseUrl: String, onPick: (MessageGif) -> Unit, onDismiss: () -> Unit) {
+    GifSearchSheet(gifs, baseUrl, onDismiss = onDismiss, onPick = { item ->
+        onPick(MessageGif(item.url, item.previewUrl.takeIf { it.startsWith("https://") }, item.title.take(200), item.width, item.height))
+    })
+}
+
+/** Searches GIFs (trending when the search is empty) and picks the one tapped. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GifSearchSheet(gifs: GifsApi, baseUrl: String, onPick: (GifItem) -> Unit, onDismiss: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val items = remember { mutableStateListOf<GifItem>() }
     var page by remember { mutableIntStateOf(1) }
@@ -139,9 +147,7 @@ fun GifPickerSheet(gifs: GifsApi, baseUrl: String, onPick: (MessageGif) -> Unit,
                             .aspectRatio(ratio.coerceIn(0.6f, 2f))
                             .clip(RoundedCornerShape(10.dp))
                             .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .clickable {
-                                onPick(MessageGif(item.url, item.previewUrl.takeIf { it.startsWith("https://") }, item.title.take(200), item.width, item.height))
-                            },
+                            .clickable { onPick(item) },
                     )
                 }
             }
@@ -215,7 +221,7 @@ fun RecordingBar(recorder: VoiceRecorder, onCancel: () -> Unit, onSend: () -> Un
             levels += recorder.sample()
             if (levels.size > 40) levels.removeAt(0)
             seconds = recorder.elapsedSeconds
-            if (seconds >= VoiceRecorder.MAX_SECONDS) {
+            if (seconds >= recorder.maxSeconds) {
                 onSend()
                 break
             }

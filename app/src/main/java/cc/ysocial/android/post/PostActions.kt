@@ -3,14 +3,18 @@ package cc.ysocial.android.post
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,11 +60,13 @@ internal fun PostActions(post: Post, modifier: Modifier = Modifier) {
     }
     val state = interactions.state(post)
     val replyHandler = LocalReplyHandler.current
+    val quoteHandler = LocalQuoteHandler.current
     PostActionRow(
         state = state,
         onLike = { interactions.toggleLike(post) },
         onReply = { replyHandler?.invoke(post) },
         onRepost = { interactions.toggleRepost(post) },
+        onQuote = quoteHandler?.let { quote -> { quote(post) } },
         modifier = modifier,
     )
 }
@@ -91,6 +97,8 @@ private fun PostActionRow(
     onReply: () -> Unit,
     onRepost: () -> Unit,
     modifier: Modifier = Modifier,
+    /** With this, the repost button opens a menu: repost (or undo it) and quote. */
+    onQuote: (() -> Unit)? = null,
 ) {
     val liked = state.liked
     val reposted = state.reposted
@@ -113,14 +121,46 @@ private fun PostActionRow(
             count = state.replies,
             onClick = onReply,
         )
-        PostAction(
-            icon = painterResource(LucideR.drawable.lucide_ic_repeat_2),
-            label = stringResource(R.string.repost),
-            count = state.reposts,
-            active = reposted,
-            activeColor = RepostGreen,
-            onClick = onRepost,
-        )
+        if (onQuote == null) {
+            PostAction(
+                icon = painterResource(LucideR.drawable.lucide_ic_repeat_2),
+                label = stringResource(R.string.repost),
+                count = state.reposts,
+                active = reposted,
+                activeColor = RepostGreen,
+                onClick = onRepost,
+            )
+        } else {
+            var menu by remember { mutableStateOf(false) }
+            Box {
+                PostAction(
+                    icon = painterResource(LucideR.drawable.lucide_ic_repeat_2),
+                    label = stringResource(R.string.repost),
+                    count = state.reposts,
+                    active = reposted,
+                    activeColor = RepostGreen,
+                    onClick = { menu = true },
+                )
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(if (reposted) R.string.undo_repost else R.string.repost)) },
+                        leadingIcon = { Icon(painterResource(LucideR.drawable.lucide_ic_repeat_2), null, Modifier.size(18.dp)) },
+                        onClick = {
+                            menu = false
+                            onRepost()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.quote)) },
+                        leadingIcon = { Icon(painterResource(LucideR.drawable.lucide_ic_quote), null, Modifier.size(18.dp)) },
+                        onClick = {
+                            menu = false
+                            onQuote()
+                        },
+                    )
+                }
+            }
+        }
     }
 }
 

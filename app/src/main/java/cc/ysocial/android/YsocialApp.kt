@@ -28,6 +28,8 @@ import cc.ysocial.shared.api.ProfilesApi
 import cc.ysocial.shared.api.SongsApi
 import cc.ysocial.shared.network.HttpClientFactory
 import cc.ysocial.shared.network.SessionAuth
+import cc.ysocial.android.post.composer.ComposerApis
+import cc.ysocial.android.post.composer.PostComposers
 import io.ktor.client.HttpClient
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -71,6 +73,10 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
     lateinit var posts: PostsApi
         private set
 
+    /** The post composers, kept while the app runs. */
+    lateinit var composers: PostComposers
+        private set
+
     /** Media and link previews for post attachments, and the player for their audio. */
     lateinit var postMedia: PostMedia
         private set
@@ -110,6 +116,12 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
                     PostAuthor(displayName = it.displayName, handle = it.handle, avatarUrl = it.avatarUrl)
                 }
             },
+        )
+        composers = PostComposers(
+            context = this,
+            apis = ComposerApis(BuildConfig.API_URL, httpClient, tokenStore::get),
+            scope = scope,
+            canPost = { postInteractions.canReply },
         )
         dm = DmController(
             api = DmApi(httpClient),
