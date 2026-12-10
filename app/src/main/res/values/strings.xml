@@ -201,7 +201,7 @@
     <string name="dm_file_unavailable">Unavailable</string>
     <string name="dm_file_unreadable">That file couldn\'t be opened.</string>
     <string name="dm_first_device">First device</string>
-    <string name="dm_gifs_by_klipy">GIFs by KLIPY</string>
+    <string name="dm_gifs_by_klipy">Powered by KLIPY</string>
     <string name="dm_group_info">Group info</string>
     <string name="dm_group_name">Group name</string>
     <string name="dm_group_name_optional">Group name (optional)</string>
@@ -261,7 +261,7 @@
     <string name="dm_save">Save</string>
     <string name="dm_save_edit">Save edit</string>
     <string name="dm_save_file">Save</string>
-    <string name="dm_search_gifs">Search GIFs</string>
+    <string name="dm_search_gifs">Search KLIPY</string>
     <string name="dm_security_codes">Security codes</string>
     <string name="dm_security_codes_body">Compare these codes in person or over a call. If they match, your messages can only be read by the people in this chat.</string>
     <string name="dm_seen">Seen</string>
@@ -407,7 +407,7 @@
     <string name="composer_save_as_draft">Save as draft</string>
     <string name="composer_discard">Discard post</string>
     <string name="composer_search_songs">Search songs</string>
-    <string name="composer_songs_by_deezer">Songs from Deezer</string>
+    <string name="composer_songs_by_deezer">Song info and 30 second previews from Deezer.</string>
     <string name="composer_songs_empty">No songs found.</string>
     <string name="composer_topic_posts">#%1$s</string>
     <plurals name="composer_topic_count">

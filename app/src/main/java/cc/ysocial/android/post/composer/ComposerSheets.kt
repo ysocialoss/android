@@ -192,7 +192,7 @@ internal fun SongPickerSheet(controller: PostComposerController, onDismiss: () -
                 stringResource(R.string.composer_songs_by_deezer),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 16.dp),
+                modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
             )
         }
     }
