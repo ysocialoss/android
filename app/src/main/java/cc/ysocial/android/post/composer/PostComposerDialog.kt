@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -186,32 +187,33 @@ fun PostComposerDialog(
                     Row {
                         UserAvatar(url = avatarUrl, modifier = Modifier.padding(top = 4.dp).size(40.dp))
                         Spacer(Modifier.width(12.dp))
-                        ComposerTextField(
-                            controller = controller,
-                            enabled = controller.voice !is ComposerVoice.Recording,
-                            placeholder = if (quote != null) stringResource(R.string.composer_quote_placeholder) else null,
-                            onChange = { if (postError != null) onClearPostError() },
-                            focus = focus,
-                            modifier = Modifier.weight(1f),
-                        )
+                        Column(Modifier.weight(1f)) {
+                            ComposerTextField(
+                                controller = controller,
+                                enabled = controller.voice !is ComposerVoice.Recording,
+                                placeholder = if (quote != null) stringResource(R.string.composer_quote_placeholder) else null,
+                                onChange = { if (postError != null) onClearPostError() },
+                                focus = focus,
+                            )
+                            // Right under the text, the icons lined up with it (less an icon button's 12dp inset).
+                            ComposerActions(
+                                controller = controller,
+                                attachMenu = attachMenu,
+                                onAttachMenu = { attachMenu = it },
+                                onPickImages = ::pickImages,
+                                onPickAudio = { audioPicker.launch(arrayOf("audio/*")) },
+                                onGif = { gifPicker = true },
+                                onSong = { songPicker = true },
+                                onRecord = ::record,
+                                modifier = Modifier.offset(x = (-12).dp),
+                            )
+                        }
                     }
                     if (controller.mentionSuggestions.isNotEmpty()) {
                         MentionSuggestions(controller.mentionSuggestions, controller::pickMention)
                     } else if (controller.topicSuggestions.isNotEmpty()) {
                         TopicSuggestions(controller.topicSuggestions, controller::pickTopic)
                     }
-                    // Lined up under the text: the avatar and its gap (52dp) less an icon button's inset (12dp).
-                    ComposerActions(
-                        controller = controller,
-                        attachMenu = attachMenu,
-                        onAttachMenu = { attachMenu = it },
-                        onPickImages = ::pickImages,
-                        onPickAudio = { audioPicker.launch(arrayOf("audio/*")) },
-                        onGif = { gifPicker = true },
-                        onSong = { songPicker = true },
-                        onRecord = ::record,
-                        modifier = Modifier.padding(start = 40.dp),
-                    )
                     postError?.let { MessageText(composerMessage(it)) }
                     ComposerAttachments(controller)
                     quote?.let { ComposerQuotePreview(it) }
@@ -266,7 +268,7 @@ fun PostComposerDialog(
     }
 }
 
-/** The text field, growing with its text; an inspiring quote stands in for the placeholder. */
+/** The text field, one line high and growing with each new one; an inspiring quote stands in for the placeholder. */
 @Composable
 private fun ComposerTextField(
     controller: PostComposerController,
@@ -297,7 +299,7 @@ private fun ComposerTextField(
             textStyle = style,
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp).focusRequester(focus),
+            modifier = Modifier.fillMaxWidth().focusRequester(focus),
         )
     }
 }
@@ -369,7 +371,7 @@ private fun ComposerActions(
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val voiceIdle = controller.voice == ComposerVoice.Idle
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.fillMaxWidth()) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
         Box {
             IconButton(
                 onClick = { onAttachMenu(true) },
