@@ -200,6 +200,18 @@ fun PostComposerDialog(
                     } else if (controller.topicSuggestions.isNotEmpty()) {
                         TopicSuggestions(controller.topicSuggestions, controller::pickTopic)
                     }
+                    // Lined up under the text: the avatar and its gap (52dp) less an icon button's inset (12dp).
+                    ComposerActions(
+                        controller = controller,
+                        attachMenu = attachMenu,
+                        onAttachMenu = { attachMenu = it },
+                        onPickImages = ::pickImages,
+                        onPickAudio = { audioPicker.launch(arrayOf("audio/*")) },
+                        onGif = { gifPicker = true },
+                        onSong = { songPicker = true },
+                        onRecord = ::record,
+                        modifier = Modifier.padding(start = 40.dp),
+                    )
                     postError?.let { MessageText(composerMessage(it)) }
                     ComposerAttachments(controller)
                     quote?.let { ComposerQuotePreview(it) }
@@ -213,15 +225,8 @@ fun PostComposerDialog(
                         onSend = controller::finishRecording,
                     )
                 } else {
-                    ComposerToolbar(
+                    ComposerBottomBar(
                         controller = controller,
-                        attachMenu = attachMenu,
-                        onAttachMenu = { attachMenu = it },
-                        onPickImages = ::pickImages,
-                        onPickAudio = { audioPicker.launch(arrayOf("audio/*")) },
-                        onGif = { gifPicker = true },
-                        onSong = { songPicker = true },
-                        onRecord = ::record,
                         onDrafts = { draftsOpen = true },
                         onPublish = ::publish,
                     )
@@ -349,8 +354,9 @@ private fun ComposerAttachments(controller: PostComposerController) {
     controller.voiceError?.let { MessageText(it) }
 }
 
+/** What can be added to the post, under the text: images or an audio file, GIF, song, voice and poll. */
 @Composable
-private fun ComposerToolbar(
+private fun ComposerActions(
     controller: PostComposerController,
     attachMenu: Boolean,
     onAttachMenu: (Boolean) -> Unit,
@@ -359,15 +365,11 @@ private fun ComposerToolbar(
     onGif: () -> Unit,
     onSong: () -> Unit,
     onRecord: () -> Unit,
-    onDrafts: () -> Unit,
-    onPublish: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val voiceIdle = controller.voice == ComposerVoice.Idle
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
-    ) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.fillMaxWidth()) {
         Box {
             IconButton(
                 onClick = { onAttachMenu(true) },
@@ -423,6 +425,17 @@ private fun ComposerToolbar(
                 Icon(painterResource(LucideR.drawable.lucide_ic_chart_no_axes_column), stringResource(R.string.composer_add_poll), tint = muted)
             }
         }
+    }
+}
+
+/** Kept at the bottom: the drafts, saving one, the limit ring and posting. */
+@Composable
+private fun ComposerBottomBar(controller: PostComposerController, onDrafts: () -> Unit, onPublish: () -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 4.dp, vertical = 6.dp),
+    ) {
         if (controller.draftsEnabled) {
             IconButton(onClick = onDrafts, enabled = !controller.savingDraft) {
                 val count = controller.drafts.size
