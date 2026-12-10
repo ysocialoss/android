@@ -112,6 +112,7 @@
     <string name="error_rate_limited">You\'re doing that too often. Try again in a moment.</string>
     <string name="feed_load_failed">Couldn\'t load the feed.</string>
     <string name="profile_load_failed">Couldn\'t load the profile.</string>
+    <string name="profile_more_failed">Couldn\'t load more posts.</string>
 
     <!-- Messages -->
     <string name="messages_title">Messages</string>

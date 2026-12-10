@@ -45,6 +45,11 @@ fun AccountProfileScreen(
         }
     }
 
+    val paging = rememberProfilePaging(account.handle, api, page = { page }) { next ->
+        page = next
+        cache[account.handle] = next
+    }
+
     var sheet by rememberSaveable(account.handle) { mutableStateOf<ConnectionList?>(null) }
     val loaded = page
     val profile = loaded?.profile
@@ -68,6 +73,7 @@ fun AccountProfileScreen(
         loading = loaded == null && error == null,
         errorMessage = failed?.let { "${stringResource(R.string.profile_load_failed)} (${it.traceCode})" },
         onRetry = { attempt++ },
+        paging = paging,
     )
     sheet?.let { list ->
         ConnectionsSheet(

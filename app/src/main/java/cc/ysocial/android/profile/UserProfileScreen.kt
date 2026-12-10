@@ -93,6 +93,11 @@ fun UserProfileScreen(
         }
     }
 
+    val paging = rememberProfilePaging(key, api, page = { page }) { next ->
+        page = next
+        cache[key] = next
+    }
+
     var sheet by rememberSaveable(key) { mutableStateOf<ConnectionList?>(null) }
     val loaded = page
     val profile = loaded?.profile
@@ -130,6 +135,7 @@ fun UserProfileScreen(
             errorMessage = failed?.let { "${stringResource(R.string.profile_load_failed)} (${it.traceCode})" },
             onRetry = { attempt++ },
             onBack = onBack,
+            paging = paging,
             followsYou = loaded?.isFollowedBy == true && !isSelf,
             headerAction = if (loaded != null && canFollow) {
                 {

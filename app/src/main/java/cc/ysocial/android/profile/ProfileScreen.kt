@@ -14,8 +14,19 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -25,8 +36,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,7 +57,6 @@ import com.composables.icons.lucide.R as LucideR
 import java.util.Calendar
 import java.util.Date
 import java.util.GregorianCalendar
-import kotlinx.coroutines.launch
 
 @Composable
 fun ProfileScreen(
@@ -88,11 +96,40 @@ fun ProfileScreen(
     headerAction: (@Composable () -> Unit)? = null,
     /** Shown instead of the tabs' contents, e.g. when the account is blocked or banned. */
     notice: String? = null,
+    /** Loads more of a tab when it's scrolled to the end; null when everything is already here. */
+    paging: ProfilePaging? = null,
 ) {
-    val tabPager = rememberPagerState(pageCount = { ProfileTab.entries.size })
-    val scope = rememberCoroutineScope()
+    var selected by rememberSaveable { mutableIntStateOf(0) }
+    val tab = ProfileTab.entries[selected]
+    val position by animateFloatAsState(selected.toFloat(), TabSlide, label = "tab")
+    val list = rememberLazyListState()
+    val showTab = !loading && errorMessage == null && notice == null
+    LaunchedEffect(list, tab, paging, showTab) {
+        if (paging == null || !showTab) return@LaunchedEffect
+        snapshotFlow {
+            val info = list.layoutInfo
+            (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 5
+        }
+            .distinctUntilChanged()
+            .filter { it && paging.failed != tab }
+            .collect { paging.load(tab) }
+    }
+    val swipe = with(LocalDensity.current) { 56.dp.toPx() }
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        state = list,
+        modifier = modifier
+            .fillMaxSize()
+            // Swiping sideways changes the tab, as the pager did; posts that scroll sideways get the swipe first.
+            .pointerInput(Unit) {
+                var dragged = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { dragged = 0f },
+                    onDragEnd = {
+                        if (dragged < -swipe && selected < ProfileTab.entries.lastIndex) selected++
+                        else if (dragged > swipe && selected > 0) selected--
+                    },
+                ) { _, amount -> dragged += amount }
+            },
         contentPadding = PaddingValues(bottom = LocalFloatingNavPadding.current),
     ) {
         item(key = "header") {
@@ -216,80 +253,100 @@ fun ProfileScreen(
         item(key = "tabs") {
             ProfileTabs(
                 labels = ProfileTab.entries.map { stringResource(it.label) },
-                selected = tabPager.currentPage,
-                position = { tabPager.currentPage + tabPager.currentPageOffsetFraction },
-                onSelect = { index ->
-                    scope.launch { tabPager.animateScrollToPage(index, animationSpec = TabSlide) }
-                },
+                selected = selected,
+                position = { position },
+                onSelect = { selected = it },
             )
         }
-        item(key = "tab-pages") {
-            HorizontalPager(
-                state = tabPager,
-                verticalAlignment = Alignment.Top,
-                beyondViewportPageCount = 1,
-                key = { ProfileTab.entries[it] },
-            ) { page ->
-                when {
-                    loading -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                    errorMessage != null -> Column(
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = errorMessage,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                        OutlinedButton(onClick = onRetry) { Text(stringResource(R.string.try_again)) }
-                    }
-                    notice != null -> Text(
-                        text = notice,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp),
-                    )
-                    else -> ProfileTabPage(tab = ProfileTab.entries[page], feed = feed)
+        when {
+            loading -> item(key = "loading") {
+                Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
                 }
             }
+            errorMessage != null -> item(key = "error") {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    OutlinedButton(onClick = onRetry) { Text(stringResource(R.string.try_again)) }
+                }
+            }
+            notice != null -> item(key = "notice") {
+                Text(
+                    text = notice,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+            else -> profileTab(tab, feed, paging)
         }
     }
 }
 
-@Composable
-private fun ProfileTabPage(tab: ProfileTab, feed: ProfileFeed) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        when (tab) {
-            ProfileTab.Posts -> feed.posts.forEach { post ->
-                key(post.id) {
-                    PostCard(post = post)
-                    ProfileDivider()
-                }
-            }
-            // Like the web, a reply is shown under the post it answers, joined by a thread line.
-            ProfileTab.Replies -> feed.replies.forEach { thread ->
-                key(thread.reply.id) {
-                    thread.parent?.let { PostCard(post = it, connectToNext = true) }
-                    PostCard(post = thread.reply, connectFromPrev = thread.parent != null, showReplyContext = thread.parent == null)
-                    ProfileDivider()
-                }
-            }
-            ProfileTab.Reposts -> feed.reposts.forEach { repost ->
-                key(repost.post.id) {
-                    PostCard(post = repost.post, repostedBy = repost.by)
-                    ProfileDivider()
-                }
+/**
+ * [tab]'s posts as the list's own items, so only those on screen are laid out and the list ends
+ * where the tab does; then the next page loading, or why it couldn't.
+ */
+private fun LazyListScope.profileTab(tab: ProfileTab, feed: ProfileFeed, paging: ProfilePaging?) {
+    when (tab) {
+        ProfileTab.Posts -> items(feed.posts, key = { "post-${it.id}" }) { post ->
+            Column {
+                PostCard(post = post)
+                ProfileDivider()
             }
         }
-        val empty = when (tab) {
-            ProfileTab.Posts -> feed.posts.isEmpty()
-            ProfileTab.Replies -> feed.replies.isEmpty()
-            ProfileTab.Reposts -> feed.reposts.isEmpty()
+        // Like the web, a reply is shown under the post it answers, joined by a thread line.
+        ProfileTab.Replies -> items(feed.replies, key = { "reply-${it.reply.id}" }) { thread ->
+            Column {
+                thread.parent?.let { PostCard(post = it, connectToNext = true) }
+                PostCard(post = thread.reply, connectFromPrev = thread.parent != null, showReplyContext = thread.parent == null)
+                ProfileDivider()
+            }
         }
-        if (empty) {
+        ProfileTab.Reposts -> items(feed.reposts, key = { "repost-${it.post.id}" }) { repost ->
+            Column {
+                PostCard(post = repost.post, repostedBy = repost.by)
+                ProfileDivider()
+            }
+        }
+    }
+    val more = paging?.hasMore(tab) == true
+    when {
+        paging?.loading == tab -> item(key = "more-$tab") {
+            Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(24.dp))
+            }
+        }
+        more && paging.failed == tab -> item(key = "more-failed-$tab") {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.profile_more_failed),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                OutlinedButton(onClick = { paging.load(tab) }) { Text(stringResource(R.string.try_again)) }
+            }
+        }
+    }
+    val empty = when (tab) {
+        ProfileTab.Posts -> feed.posts.isEmpty()
+        ProfileTab.Replies -> feed.replies.isEmpty()
+        ProfileTab.Reposts -> feed.reposts.isEmpty()
+    }
+    if (empty && !more) {
+        item(key = "empty-$tab") {
             Text(
                 text = stringResource(tab.empty),
                 style = MaterialTheme.typography.bodyMedium,
