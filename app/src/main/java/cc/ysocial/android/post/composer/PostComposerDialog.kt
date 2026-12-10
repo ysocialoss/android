@@ -42,6 +42,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,6 +71,7 @@ import androidx.core.content.ContextCompat
 import cc.ysocial.android.R
 import cc.ysocial.android.dm.GifSearchSheet
 import cc.ysocial.android.dm.RecordingBar
+import cc.ysocial.android.post.LocalPostMedia
 import cc.ysocial.android.post.SongCard
 import cc.ysocial.android.ui.components.UserAvatar
 import cc.ysocial.shared.api.PostImagesApi
@@ -319,6 +321,13 @@ private fun ComposerAttachments(controller: PostComposerController) {
         }
     }
     controller.song?.let { song ->
+        // A preview of the song stops once it's removed, swapped or the composer closes.
+        val media = LocalPostMedia.current
+        DisposableEffect(song.id, media) {
+            onDispose {
+                media?.let { if (it.audio.current == it.songPreview(song.id)) it.audio.stop() }
+            }
+        }
         Box {
             SongCard(song, Modifier.padding(top = 6.dp, end = 6.dp))
             RemoveButton(stringResource(R.string.composer_remove_song), Modifier.align(Alignment.TopEnd), controller::removeSong)

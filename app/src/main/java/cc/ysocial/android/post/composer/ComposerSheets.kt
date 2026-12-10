@@ -76,13 +76,9 @@ internal fun SongPickerSheet(controller: PostComposerController, onDismiss: () -
     val list = rememberLazyListState()
     val songs = controller.songsApi
 
+    // An empty search gets the server's suggestions, as on the web.
     suspend fun load(reset: Boolean) {
         val term = query.trim()
-        if (term.isEmpty()) {
-            items.clear()
-            nextIndex = null
-            return
-        }
         loading = true
         error = null
         try {
@@ -100,7 +96,7 @@ internal fun SongPickerSheet(controller: PostComposerController, onDismiss: () -
     }
 
     LaunchedEffect(query) {
-        delay(350)
+        if (query.isNotBlank()) delay(300)
         load(reset = true)
     }
     LaunchedEffect(list) {
