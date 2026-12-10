@@ -93,6 +93,19 @@ fun UserProfileScreen(
         }
     }
 
+    // Following from the followers drawer changes only the counts: refresh those, keeping the
+    // tabs and any further pages already loaded.
+    var headerRefresh by remember(key) { mutableIntStateOf(0) }
+    LaunchedEffect(key, headerRefresh) {
+        if (headerRefresh == 0) return@LaunchedEffect
+        try {
+            val fresh = api.profile(handle)
+            page = (page?.withHeaderOf(fresh) ?: fresh).also { cache[key] = it }
+        } catch (_: ApiError) {
+            // The counts stay as they were; the next visit reloads them.
+        }
+    }
+
     val paging = rememberProfilePaging(key, api, page = { page }) { next ->
         page = next
         cache[key] = next
@@ -161,7 +174,7 @@ fun UserProfileScreen(
             onDismiss = { sheet = null },
             onOpenProfile = LocalOpenProfile.current,
             // Following them from their own list changes the counts here.
-            onFollowChanged = { attempt++ },
+            onFollowChanged = { headerRefresh++ },
         )
     }
 }
