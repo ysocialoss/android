@@ -81,6 +81,7 @@ While testing, release builds check `latest.json` in [`ysocialoss/android-testin
 - `versionCode` is the commit count of this repo (`-Pysocial.versionCode=N` overrides it), so commit before building a test release.
 - To publish one, clone the releases repo next to this one and run `scripts/release-test.sh --publish "optional notes"`. It builds, copies `apks/ysocial-<code>.apk`, writes `latest.json`, and commits and pushes both to `main`. Without `--publish` it only stages them; `scripts/publish-test.sh` pushes what's staged.
 - `ysocial.updateManifestUrl=` in `local.properties` points the check elsewhere; leave it empty to turn it off.
+- **Changelog ("What's new")**: write the build's changes under `unreleased` in the releases repo's `changelog.json` before running the script. It moves them into a release for the new `versionCode`, and after updating, testers get a "What's new" popup with every build since the one they last confirmed, ending in a thanks for testing. The profile's megaphone button shows the whole list. Entries look like `{ "category": "new", "title": "…", "body": "one point per line" }`; categories are `new`, `improved`, `fixed`, `removed` and `technical`. Debug builds read the same file (`ysocial.changelogUrl=` in `local.properties` points them elsewhere).
 - **Before the public release**, set the `updateManifestUrl` default in `app/build.gradle.kts` to `""`.
 
 

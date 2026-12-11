@@ -45,6 +45,12 @@ android {
     val updateManifestUrl = localProps?.getProperty("ysocial.updateManifestUrl")
         ?: "https://raw.githubusercontent.com/ysocialoss/android-testing-releases/main/latest.json"
 
+    // The app's own changelog ("What's new"), kept with the builds in the releases repo. Debug reads
+    // it too, so the popup can be tried; point it elsewhere with `ysocial.changelogUrl=`.
+    val changelogUrl = localProps?.getProperty("ysocial.changelogUrl")
+        ?: "https://raw.githubusercontent.com/ysocialoss/android-testing-releases/main/changelog.json"
+    defaultConfig.buildConfigField("String", "CHANGELOG_URL", "\"$changelogUrl\"")
+
     // Release signing from android/keystore.properties (gitignored). Without it, release is unsigned.
     val keystoreProps = rootProject.file("keystore.properties").takeIf { it.exists() }
         ?.let { file -> Properties().apply { file.inputStream().use(::load) } }

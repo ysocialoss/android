@@ -68,6 +68,10 @@ import cc.ysocial.android.settings.AppearanceSettings
 import cc.ysocial.android.settings.isDark
 import cc.ysocial.android.ui.theme.YsocialTheme
 import cc.ysocial.android.update.UpdateGate
+import cc.ysocial.android.changelog.ChangelogController
+import cc.ysocial.android.changelog.ChangelogOverlay
+import cc.ysocial.android.changelog.WhatsNewSheet
+import androidx.lifecycle.compose.LifecycleResumeEffect
 
 // Same scrims enableEdgeToEdge() uses by default for 3-button navigation.
 private val LightNavScrim = android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
@@ -107,6 +111,7 @@ class MainActivity : ComponentActivity() {
                             posts = app.posts,
                             composers = app.composers,
                             appearance = appearance,
+                            changelog = app.changelog,
                         )
                     }
                 }
@@ -142,6 +147,7 @@ private fun AuthGate(
     posts: PostsApi,
     composers: PostComposers,
     appearance: AppearanceSettings,
+    changelog: ChangelogController,
 ) {
     val context = LocalContext.current
     val state = session.state
@@ -209,6 +215,15 @@ private fun AuthGate(
     // The share sheet of a post or profile, while it's open.
     var sharing by remember { mutableStateOf<ShareTarget?>(null) }
     val share: (ShareTarget) -> Unit = { sharing = it }
+    // The full changelog, from the profile's megaphone button.
+    var changelogOpen by rememberSaveable { mutableStateOf(false) }
+    // "What's new" waits until nothing else asks for the screen: not while signing in, onboarding
+    // or accepting new terms. Checked again on every return to the app, e.g. if it was offline.
+    val readyForWhatsNew = state is AuthState.SignedOut || (state is AuthState.Active && state.session.termsCurrent != false)
+    LifecycleResumeEffect(readyForWhatsNew) {
+        if (readyForWhatsNew) changelog.check()
+        onPauseOrDispose {}
+    }
     // Bumped after posting, so the main screen shows Home, where the post appears.
     var showHome by remember { mutableStateOf(0) }
     Box(modifier = Modifier.fillMaxSize()) {
@@ -235,12 +250,19 @@ private fun AuthGate(
                 onSignOut = if (active != null) session::signOut else null,
                 profileContent = { openSettings ->
                     if (account != null) {
-                        AccountProfileScreen(account = account, api = profiles, onSettingsClick = openSettings, cache = profileCache)
+                        AccountProfileScreen(
+                            account = account,
+                            api = profiles,
+                            onSettingsClick = openSettings,
+                            onChangelogClick = { changelogOpen = true },
+                            cache = profileCache,
+                        )
                     } else {
                         SignedOutProfileScreen(
                             error = (state as? AuthState.SignedOut)?.error,
                             onSignIn = { session.signIn(context) },
                             onSettingsClick = openSettings,
+                            onChangelogClick = { changelogOpen = true },
                         )
                     }
                 },
@@ -293,6 +315,11 @@ private fun AuthGate(
                 }
             }
         }
+        ChangelogOverlay(
+            visible = changelogOpen,
+            load = changelog::history,
+            onClose = { changelogOpen = false },
+        )
         sharing?.let { target -> ShareSheet(target = target, dm = dm, onDismiss = { sharing = null }) }
         val newPost = composers.newPost
         if (newPostOpen && active != null && newPost != null) {
@@ -386,5 +413,9 @@ private fun AuthGate(
             }
             is AuthState.SignedOut -> Unit
         }
+        WhatsNewSheet(
+            whatsNew = changelog.whatsNew?.takeIf { readyForWhatsNew },
+            onConfirm = changelog::confirm,
+        )
     }
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publishes the test build staged by release-test.sh: commits the APK and latest.json in the
+# Publishes the test build staged by release-test.sh: commits the APK, latest.json and changelog.json in the
 # android-testing-releases clone and pushes them to main in one commit. Once pushed, installed
 # older test builds block until updated (within ~5 minutes, GitHub's raw cache).
 #
@@ -23,6 +23,7 @@ apk="apks/ysocial-$code.apk"
 [[ -f "$releases/$apk" ]] || { echo "latest.json names $apk, which isn't in $releases" >&2; exit 1; }
 
 git -C "$releases" add latest.json "$apk"
+[[ -f "$releases/changelog.json" ]] && git -C "$releases" add changelog.json
 if git -C "$releases" diff --cached --quiet; then
   echo "Build $name is already committed; pushing in case it isn't on GitHub yet."
 else

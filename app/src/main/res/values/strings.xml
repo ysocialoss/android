@@ -468,4 +468,21 @@
     <string name="dm_embed_show_image">Show image</string>
     <string name="dm_embed_video">YouTube video</string>
     <string name="dm_embed_image">Shared image</string>
+    <!-- Changelog and the What's new popup after an update -->
+    <string name="whats_new_title">What\'s new</string>
+    <string name="whats_new_subtitle">ysocial just got an update. Here\'s what changed.</string>
+    <string name="whats_new_version">Version %1$s</string>
+    <string name="whats_new_general">This update brings fixes and improvements across the app.</string>
+    <string name="whats_new_thanks_title">Thanks for testing!</string>
+    <string name="whats_new_thanks_body">You\'re on an early build of ysocial (%1$s). Every bug you run into and every idea you share shapes what comes next. Thank you for helping us build it.</string>
+    <string name="whats_new_confirm">Got it</string>
+    <string name="whats_new_scroll_hint">Scroll to continue</string>
+    <string name="changelog_latest">Latest</string>
+    <string name="changelog_empty">No updates yet. Check back soon.</string>
+    <string name="changelog_load_failed">Couldn\'t load the changelog.</string>
+    <string name="changelog_new">New</string>
+    <string name="changelog_improved">Improved</string>
+    <string name="changelog_fixed">Fixed</string>
+    <string name="changelog_removed">Removed</string>
+    <string name="changelog_technical">Technical</string>
 </resources>

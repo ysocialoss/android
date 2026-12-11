@@ -68,14 +68,23 @@ fun SignedOutProfileScreen(
     onSignIn: () -> Unit,
     onSettingsClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onChangelogClick: () -> Unit = {},
 ) {
     Column(modifier = modifier.fillMaxSize().padding(bottom = LocalFloatingNavPadding.current)) {
-        // Same place as the settings button on the signed-in profile.
-        IconButton(onClick = onSettingsClick, modifier = Modifier.align(Alignment.End).padding(end = 4.dp)) {
-            Icon(
-                painter = painterResource(LucideR.drawable.lucide_ic_settings),
-                contentDescription = stringResource(R.string.settings),
-            )
+        // Same place as the changelog and settings buttons on the signed-in profile.
+        Row(modifier = Modifier.align(Alignment.End).padding(end = 4.dp)) {
+            IconButton(onClick = onChangelogClick) {
+                Icon(
+                    painter = painterResource(LucideR.drawable.lucide_ic_megaphone),
+                    contentDescription = stringResource(R.string.changelog),
+                )
+            }
+            IconButton(onClick = onSettingsClick) {
+                Icon(
+                    painter = painterResource(LucideR.drawable.lucide_ic_settings),
+                    contentDescription = stringResource(R.string.settings),
+                )
+            }
         }
         Column(
             modifier = Modifier

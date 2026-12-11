@@ -31,6 +31,7 @@ fun AccountProfileScreen(
     account: SignedInAccount,
     api: ProfilesApi,
     onSettingsClick: () -> Unit,
+    onChangelogClick: () -> Unit = {},
     cache: MutableMap<String, ProfilePage> = remember { HashMap() },
 ) {
     var attempt by remember { mutableIntStateOf(0) }
@@ -83,6 +84,7 @@ fun AccountProfileScreen(
         onFollowersClick = { sheet = ConnectionList.Followers },
         onFollowingClick = { sheet = ConnectionList.Following },
         onSettingsClick = onSettingsClick,
+        onChangelogClick = onChangelogClick,
         loading = loaded == null && error == null,
         errorMessage = failed?.let { "${stringResource(R.string.profile_load_failed)} (${it.traceCode})" },
         onRetry = { attempt++ },
