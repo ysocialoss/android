@@ -228,7 +228,7 @@ internal fun SongCard(song: PostSong, modifier: Modifier = Modifier, compact: Bo
 }
 
 @Composable
-private fun SongCover(coverMd5: String?, size: Dp) {
+internal fun SongCover(coverMd5: String?, size: Dp) {
     val media = LocalPostMedia.current ?: return
     val px = with(LocalDensity.current) { (size * 2).roundToPx() }
     var failed by remember(coverMd5) { mutableStateOf(false) }
@@ -243,7 +243,7 @@ private fun SongCover(coverMd5: String?, size: Dp) {
 }
 
 @Composable
-private fun ExplicitBadge() {
+internal fun ExplicitBadge() {
     val label = stringResource(R.string.post_song_explicit)
     Box(
         Modifier

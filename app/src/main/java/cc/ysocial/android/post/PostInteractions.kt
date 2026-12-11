@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import cc.ysocial.android.post.composer.OutgoingPost
 import cc.ysocial.shared.api.PostsApi
 import cc.ysocial.shared.network.ApiError
 import java.util.UUID
@@ -190,27 +191,28 @@ class PostInteractions(
     }
 
     /**
-     * Sends [text] as a new top-level post. It shows in [outgoingPosts] at once; once posted,
-     * [onSent] gets the server's post in the same step it leaves [outgoingPosts], so it can take
-     * its place without a gap. If it fails, [postError] says why and [onFailed] gets the text back.
-     * Sending the same text again reuses the client id, so it's only posted once.
+     * Sends [outgoing] as a new top-level post (or quote). It shows in [outgoingPosts] at once;
+     * once posted, [onSent] gets the server's post in the same step it leaves [outgoingPosts], so
+     * it can take its place without a gap. If it fails, [postError] says why and [onFailed] gets it
+     * back. Sending the same post again reuses the client id, so it's only posted once.
      */
-    fun sendPost(text: String, onSent: (Post) -> Unit = {}, onFailed: (String) -> Unit = {}) = whenSignedIn {
-        val content = text.trim()
-        if (content.isEmpty()) return@whenSignedIn
-        val clientId = retryIds.getOrPut(content) { UUID.randomUUID().toString() }
-        val pending = pendingPost(content, clientId, parentId = null) ?: return@whenSignedIn
+    fun sendPost(outgoing: OutgoingPost, onSent: (Post) -> Unit = {}, onFailed: (OutgoingPost) -> Unit = {}) = whenSignedIn {
+        val key = outgoing.input.copy(clientId = null).toString()
+        val clientId = retryIds.getOrPut(key) { UUID.randomUUID().toString() }
+        val pending = pendingPost(outgoing.input.content, clientId, parentId = null)
+            ?.copy(attachments = outgoing.attachments)
+            ?: return@whenSignedIn
         if (outgoingPosts.any { it.id == pending.id }) return@whenSignedIn
         outgoingPosts = listOf(pending) + outgoingPosts
         postError = null
         scope.launch {
             try {
-                val post = api.create(content, clientId = clientId).toPost()
-                retryIds.remove(content)
+                val post = api.publish(outgoing.input.copy(clientId = clientId)).toPost()
+                retryIds.remove(key)
                 onSent(post)
             } catch (failure: ApiError) {
                 postError = failure
-                onFailed(content)
+                onFailed(outgoing)
             } finally {
                 outgoingPosts = outgoingPosts.filter { it.id != pending.id }
             }
@@ -252,3 +254,6 @@ val LocalPostInteractions = staticCompositionLocalOf<PostInteractions?> { null }
  * app opens the post's view ready to reply. Null in previews.
  */
 val LocalReplyHandler = staticCompositionLocalOf<((Post) -> Unit)?> { null }
+
+/** What the repost menu's "Quote" does: opens a composer for a quote of the post. Null in previews. */
+val LocalQuoteHandler = staticCompositionLocalOf<((Post) -> Unit)?> { null }

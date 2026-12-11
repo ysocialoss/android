@@ -45,6 +45,24 @@ fun AccountProfileScreen(
         }
     }
 
+    // Following from the followers drawer changes only the counts: refresh those, keeping the
+    // tabs and any further pages already loaded.
+    var headerRefresh by remember(account.handle) { mutableIntStateOf(0) }
+    LaunchedEffect(account.handle, headerRefresh) {
+        if (headerRefresh == 0) return@LaunchedEffect
+        try {
+            val fresh = api.profile(account.handle)
+            page = (page?.withHeaderOf(fresh) ?: fresh).also { cache[account.handle] = it }
+        } catch (_: ApiError) {
+            // The counts stay as they were; the next visit reloads them.
+        }
+    }
+
+    val paging = rememberProfilePaging(account.handle, api, page = { page }) { next ->
+        page = next
+        cache[account.handle] = next
+    }
+
     var sheet by rememberSaveable(account.handle) { mutableStateOf<ConnectionList?>(null) }
     val loaded = page
     val profile = loaded?.profile
@@ -68,6 +86,7 @@ fun AccountProfileScreen(
         loading = loaded == null && error == null,
         errorMessage = failed?.let { "${stringResource(R.string.profile_load_failed)} (${it.traceCode})" },
         onRetry = { attempt++ },
+        paging = paging,
     )
     sheet?.let { list ->
         ConnectionsSheet(
@@ -77,7 +96,7 @@ fun AccountProfileScreen(
             onDismiss = { sheet = null },
             onOpenProfile = LocalOpenProfile.current,
             // Following or unfollowing from the drawer changes the following count.
-            onFollowChanged = { attempt++ },
+            onFollowChanged = { headerRefresh++ },
         )
     }
 }

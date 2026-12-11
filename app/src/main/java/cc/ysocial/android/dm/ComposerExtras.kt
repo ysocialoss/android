@@ -15,10 +15,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,16 +71,24 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 
 /** Searches GIFs (trending when the search is empty) and sends the one tapped. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GifPickerSheet(gifs: GifsApi, baseUrl: String, onPick: (MessageGif) -> Unit, onDismiss: () -> Unit) {
+    GifSearchSheet(gifs, baseUrl, onDismiss = onDismiss, onPick = { item ->
+        onPick(MessageGif(item.url, item.previewUrl.takeIf { it.startsWith("https://") }, item.title.take(200), item.width, item.height))
+    })
+}
+
+/** Searches GIFs (trending when the search is empty) and picks the one tapped. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GifSearchSheet(gifs: GifsApi, baseUrl: String, onPick: (GifItem) -> Unit, onDismiss: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val items = remember { mutableStateListOf<GifItem>() }
     var page by remember { mutableIntStateOf(1) }
     var hasNext by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    val grid = rememberLazyGridState()
+    val grid = rememberLazyStaggeredGridState()
 
     suspend fun load(reset: Boolean) {
         loading = true
@@ -103,7 +114,7 @@ fun GifPickerSheet(gifs: GifsApi, baseUrl: String, onPick: (MessageGif) -> Unit,
         load(reset = true)
     }
     LaunchedEffect(grid) {
-        snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+        snapshotFlow { grid.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index } ?: 0 }
             .distinctUntilChanged()
             .filter { it >= items.size - 6 && hasNext && !loading && items.isNotEmpty() }
             .collect { load(reset = false) }
@@ -120,42 +131,54 @@ fun GifPickerSheet(gifs: GifsApi, baseUrl: String, onPick: (MessageGif) -> Unit,
                 modifier = Modifier.fillMaxWidth(),
             )
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(8.dp)) }
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                state = grid,
-                contentPadding = PaddingValues(vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 300.dp, max = 560.dp),
-            ) {
-                items(items, key = { it.id }) { item ->
-                    val ratio = if (item.width != null && item.height != null && item.height!! > 0) item.width!!.toFloat() / item.height!! else 1.3f
-                    AsyncImage(
-                        model = MediaUrl.gif(baseUrl, item.previewUrl) ?: MediaUrl.gif(baseUrl, item.url),
-                        contentDescription = item.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(ratio.coerceIn(0.6f, 2f))
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .clickable {
-                                onPick(MessageGif(item.url, item.previewUrl.takeIf { it.startsWith("https://") }, item.title.take(200), item.width, item.height))
-                            },
-                    )
+            // A masonry grid like the web's: each GIF keeps its own shape, in the shortest column.
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                LazyVerticalStaggeredGrid(
+                    columns = StaggeredGridCells.Fixed(if (maxWidth >= 400.dp) 3 else 2),
+                    state = grid,
+                    contentPadding = PaddingValues(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalItemSpacing = 8.dp,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 300.dp, max = 560.dp),
+                ) {
+                    items(items, key = { it.id }) { item ->
+                        AsyncImage(
+                            model = MediaUrl.gif(baseUrl, item.previewUrl) ?: MediaUrl.gif(baseUrl, item.url),
+                            contentDescription = item.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(gifRatio(item))
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .clickable { onPick(item) },
+                        )
+                    }
                 }
             }
             if (loading) {
                 Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp)) }
             }
-            Text(
-                stringResource(R.string.dm_gifs_by_klipy),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 16.dp),
+            val uris = LocalUriHandler.current
+            Image(
+                painterResource(R.drawable.powered_by_klipy),
+                contentDescription = stringResource(R.string.dm_gifs_by_klipy),
+                modifier = Modifier
+                    .padding(top = 4.dp, bottom = 16.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .clickable { uris.openUri("https://klipy.com") }
+                    .padding(vertical = 2.dp)
+                    .height(20.dp),
             )
         }
     }
+}
+
+/** A GIF's width over its height, guessed like the web's grid when the search didn't say. */
+private fun gifRatio(item: GifItem): Float {
+    val width = item.width?.takeIf { it > 0 } ?: 220
+    val height = item.height?.takeIf { it > 0 } ?: 165
+    return (width.toFloat() / height).coerceIn(0.25f, 4f)
 }
 
 /** A question with 2 to 6 answers. */
@@ -215,7 +238,7 @@ fun RecordingBar(recorder: VoiceRecorder, onCancel: () -> Unit, onSend: () -> Un
             levels += recorder.sample()
             if (levels.size > 40) levels.removeAt(0)
             seconds = recorder.elapsedSeconds
-            if (seconds >= VoiceRecorder.MAX_SECONDS) {
+            if (seconds >= recorder.maxSeconds) {
                 onSend()
                 break
             }

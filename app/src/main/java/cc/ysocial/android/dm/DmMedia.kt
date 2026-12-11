@@ -131,10 +131,10 @@ object DmMedia {
 
 /**
  * Records a voice message as AAC in MP4 (`audio/mp4`, which browsers play too), sampling the
- * level for the waveform. Up to [MAX_SECONDS]. The recording sits in the app's private cache
+ * level for the waveform. Up to [maxSeconds] ([MAX_SECONDS] for messages). The recording sits in the app's private cache
  * only until it's read back.
  */
-class VoiceRecorder(private val context: Context) {
+class VoiceRecorder(private val context: Context, val maxSeconds: Int = MAX_SECONDS) {
     private var recorder: MediaRecorder? = null
     private var file: File? = null
     private var started = 0L
@@ -152,8 +152,8 @@ class VoiceRecorder(private val context: Context) {
             media.setAudioChannels(1)
             media.setAudioSamplingRate(44_100)
             media.setAudioEncodingBitRate(32_000)
-            // A little past the limit: the UI stops at MAX_SECONDS, before the recorder would.
-            media.setMaxDuration((MAX_SECONDS + 5) * 1000)
+            // A little past the limit: the UI stops at maxSeconds, before the recorder would.
+            media.setMaxDuration((maxSeconds + 5) * 1000)
             media.setOutputFile(output.absolutePath)
             media.prepare()
             media.start()

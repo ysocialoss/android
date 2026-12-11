@@ -48,7 +48,9 @@ import cc.ysocial.android.dm.DmSettingsScreen
 import cc.ysocial.android.dm.MessagesAccess
 import cc.ysocial.android.dm.MessagesScreen
 import cc.ysocial.android.dm.ThreadScreen
-import cc.ysocial.android.post.NewPostDialog
+import cc.ysocial.android.post.LocalQuoteHandler
+import cc.ysocial.android.post.composer.PostComposerDialog
+import cc.ysocial.android.post.composer.PostComposers
 import cc.ysocial.android.post.ApprovalPromptDialog
 import cc.ysocial.android.post.SignInPromptDialog
 import cc.ysocial.android.post.interactionErrorMessage
@@ -100,6 +102,7 @@ class MainActivity : ComponentActivity() {
                             realtime = app.realtime,
                             dm = app.dm,
                             posts = app.posts,
+                            composers = app.composers,
                             appearance = appearance,
                         )
                     }
@@ -134,6 +137,7 @@ private fun AuthGate(
     realtime: RealtimeController,
     dm: DmController,
     posts: PostsApi,
+    composers: PostComposers,
     appearance: AppearanceSettings,
 ) {
     val context = LocalContext.current
@@ -191,9 +195,14 @@ private fun AuthGate(
     val replyTo: (Post) -> Unit = { post ->
         if (!interactions.canReply) interactions.promptForAccess() else postStack.add("r:" + post.id)
     }
-    // The plus button's composer. The draft outlives closing it, until it's posted.
+    // The plus button's composer. What's in it outlives closing it, until it's posted or discarded.
     var newPostOpen by rememberSaveable { mutableStateOf(false) }
-    var newPostDraft by rememberSaveable { mutableStateOf("") }
+    val composerViewer = if (active != null) active.user.id else null
+    LaunchedEffect(composerViewer, viewerKnown) { if (viewerKnown) composers.viewerChanged(composerViewer) }
+    // The repost menu's "Quote" opens a composer for a quote of that post.
+    val quotePost: (Post) -> Unit = { post ->
+        if (!interactions.canReply) interactions.promptForAccess() else composers.startQuote(post)
+    }
     // Bumped after posting, so the main screen shows Home, where the post appears.
     var showHome by remember { mutableStateOf(0) }
     Box(modifier = Modifier.fillMaxSize()) {
@@ -202,6 +211,7 @@ private fun AuthGate(
             LocalOpenPost provides openPost,
             LocalOpenProfile provides openProfile,
             LocalReplyHandler provides replyTo,
+            LocalQuoteHandler provides quotePost,
         ) {
             MainScreen(
                 appearance = appearance,
@@ -234,6 +244,7 @@ private fun AuthGate(
             LocalOpenPost provides openPost,
             LocalOpenProfile provides openProfile,
             LocalReplyHandler provides replyTo,
+            LocalQuoteHandler provides quotePost,
         ) {
             // Keyed by position, so each stacked view keeps its own scroll and loaded thread.
             postStack.forEachIndexed { index, entry ->
@@ -274,29 +285,57 @@ private fun AuthGate(
                 onTyping = realtime::typing,
             )
         }
-        if (newPostOpen && active != null) {
-            NewPostDialog(
-                interactions = interactions,
+        val newPost = composers.newPost
+        if (newPostOpen && active != null && newPost != null) {
+            PostComposerDialog(
+                controller = newPost,
                 avatarUrl = account?.avatarUrl,
-                text = newPostDraft,
-                onTextChange = { newPostDraft = it },
+                postError = interactions.postError,
+                onClearPostError = interactions::clearPostError,
                 onDismiss = {
                     newPostOpen = false
                     interactions.clearPostError()
                 },
-                onPost = {
-                    // Shown at the top of Home at once; the dialog closes without waiting.
+                onPublish = { outgoing ->
+                    // Shown at the top of Home at once; the composer closes without waiting.
                     interactions.sendPost(
-                        newPostDraft,
-                        onSent = homeFeed::addOwnPost,
-                        onFailed = { text ->
-                            // Back in the dialog, with the error, unless a new draft was started.
-                            if (newPostDraft.isBlank()) newPostDraft = text
+                        outgoing,
+                        onSent = { post ->
+                            homeFeed.addOwnPost(post)
+                            outgoing.draftId?.let(newPost::draftPosted)
+                        },
+                        onFailed = { failed ->
+                            // Back in the composer, with the error, unless a new post was started.
+                            newPost.restore(failed)
                             newPostOpen = true
                         },
                     )
                     newPostOpen = false
-                    newPostDraft = ""
+                    showHome++
+                },
+            )
+        }
+        val quoting = composers.quote
+        if (quoting != null && active != null) {
+            PostComposerDialog(
+                controller = quoting,
+                avatarUrl = account?.avatarUrl,
+                postError = null,
+                onClearPostError = {},
+                onDismiss = composers::endQuote,
+                onPublish = { outgoing ->
+                    composers.quoteSent()
+                    interactions.sendPost(
+                        outgoing,
+                        onSent = homeFeed::addOwnPost,
+                        onFailed = { failed ->
+                            // Reopened with what was written, so it can be sent again.
+                            quoting.quote?.let { original ->
+                                composers.startQuote(original)
+                                composers.quote?.restore(failed)
+                            }
+                        },
+                    )
                     showHome++
                 },
             )
