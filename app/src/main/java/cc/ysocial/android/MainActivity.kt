@@ -49,6 +49,9 @@ import cc.ysocial.android.dm.MessagesAccess
 import cc.ysocial.android.dm.MessagesScreen
 import cc.ysocial.android.dm.ThreadScreen
 import cc.ysocial.android.post.LocalQuoteHandler
+import cc.ysocial.android.share.LocalShare
+import cc.ysocial.android.share.ShareSheet
+import cc.ysocial.android.share.ShareTarget
 import cc.ysocial.android.post.composer.PostComposerDialog
 import cc.ysocial.android.post.composer.PostComposers
 import cc.ysocial.android.post.ApprovalPromptDialog
@@ -203,6 +206,9 @@ private fun AuthGate(
     val quotePost: (Post) -> Unit = { post ->
         if (!interactions.canReply) interactions.promptForAccess() else composers.startQuote(post)
     }
+    // The share sheet of a post or profile, while it's open.
+    var sharing by remember { mutableStateOf<ShareTarget?>(null) }
+    val share: (ShareTarget) -> Unit = { sharing = it }
     // Bumped after posting, so the main screen shows Home, where the post appears.
     var showHome by remember { mutableStateOf(0) }
     Box(modifier = Modifier.fillMaxSize()) {
@@ -212,6 +218,7 @@ private fun AuthGate(
             LocalOpenProfile provides openProfile,
             LocalReplyHandler provides replyTo,
             LocalQuoteHandler provides quotePost,
+            LocalShare provides share,
         ) {
             MainScreen(
                 appearance = appearance,
@@ -245,6 +252,7 @@ private fun AuthGate(
             LocalOpenProfile provides openProfile,
             LocalReplyHandler provides replyTo,
             LocalQuoteHandler provides quotePost,
+            LocalShare provides share,
         ) {
             // Keyed by position, so each stacked view keeps its own scroll and loaded thread.
             postStack.forEachIndexed { index, entry ->
@@ -285,6 +293,7 @@ private fun AuthGate(
                 onTyping = realtime::typing,
             )
         }
+        sharing?.let { target -> ShareSheet(target = target, dm = dm, onDismiss = { sharing = null }) }
         val newPost = composers.newPost
         if (newPostOpen && active != null && newPost != null) {
             PostComposerDialog(

@@ -448,4 +448,20 @@
     <string name="composer_error_song_busy">Song search is busy right now. Try again in a moment.</string>
     <string name="composer_error_song_unavailable">Song search is temporarily unavailable. Try again.</string>
     <string name="composer_error_song_gone">This song is no longer available. Search and select it again.</string>
+    <string name="share">Share</string>
+    <string name="share_post">Share post</string>
+    <string name="share_profile">Share profile</string>
+    <string name="share_copy_link">Copy link</string>
+    <string name="share_copied">Copied</string>
+    <string name="share_sent">Sent</string>
+    <string name="share_more">More</string>
+    <string name="share_add">Add</string>
+    <string name="share_send_to_title">Send to</string>
+    <string name="share_send_to">Send to %1$s</string>
+    <string name="share_send_to_many">Send to %1$d people</string>
+    <string name="share_send_failed">Couldn\'t send to @%1$s. %2$s</string>
+    <string name="share_sign_in_posts">Sign in to send posts in Messages.</string>
+    <string name="share_sign_in_profiles">Sign in to send profiles in Messages.</string>
+    <string name="share_dm_setup">Messages isn\'t set up on this phone yet. Open Messages to set it up.</string>
+    <string name="share_no_recent">No recent conversations yet. Pick someone with the plus.</string>
 </resources>

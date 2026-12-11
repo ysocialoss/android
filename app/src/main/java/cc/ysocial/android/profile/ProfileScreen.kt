@@ -47,6 +47,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import cc.ysocial.android.R
+import cc.ysocial.android.share.LocalShare
+import cc.ysocial.android.share.ShareTarget
 import cc.ysocial.android.navigation.LocalFloatingNavPadding
 import cc.ysocial.android.post.PostCard
 import cc.ysocial.android.ui.components.UserAvatar
@@ -133,19 +135,34 @@ fun ProfileScreen(
         contentPadding = PaddingValues(bottom = LocalFloatingNavPadding.current),
     ) {
         item(key = "header") {
+            val share = LocalShare.current
+            val shareButton: @Composable () -> Unit = {
+                if (share != null) {
+                    IconButton(onClick = { share(ShareTarget.profile(handle)) }) {
+                        Icon(
+                            painter = painterResource(LucideR.drawable.lucide_ic_send_horizontal),
+                            contentDescription = stringResource(R.string.share),
+                        )
+                    }
+                }
+            }
             Column(modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
                 if (onBack != null) {
                     // Lines the arrow's edge up with the banner's 16dp margin, like the actions below.
-                    IconButton(onClick = onBack, modifier = Modifier.padding(start = 4.dp)) {
-                        Icon(
-                            painter = painterResource(LucideR.drawable.lucide_ic_arrow_left),
-                            contentDescription = stringResource(R.string.back),
-                        )
+                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                painter = painterResource(LucideR.drawable.lucide_ic_arrow_left),
+                                contentDescription = stringResource(R.string.back),
+                            )
+                        }
+                        shareButton()
                     }
                 } else {
                     // IconButton insets its 24dp icon by 12dp; 4dp more puts the icon edge on the
                     // banner's 16dp margin.
                     Row(modifier = Modifier.align(Alignment.End).padding(end = 4.dp)) {
+                        shareButton()
                         IconButton(onClick = onEditProfileClick) {
                             Icon(
                                 painter = painterResource(LucideR.drawable.lucide_ic_pen),

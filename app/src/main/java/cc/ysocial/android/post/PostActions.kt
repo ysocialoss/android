@@ -30,13 +30,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import cc.ysocial.android.R
+import cc.ysocial.android.share.LocalShare
+import cc.ysocial.android.share.ShareTarget
 import cc.ysocial.android.ui.components.AnimatedCounter
 import cc.ysocial.android.ui.theme.LikeRed
 import cc.ysocial.android.ui.theme.RepostGreen
 import com.composables.icons.lucide.R as LucideR
 
 /**
- * Like / reply / repost. Liking fills the heart red and reposting turns the button green, each
+ * Like / reply / repost / share. Liking fills the heart red and reposting turns the button green, each
  * counting up or down by one, like the web. With [LocalPostInteractions] the taps are sent to the
  * API; without it (previews) they only toggle locally.
  */
@@ -61,12 +63,14 @@ internal fun PostActions(post: Post, modifier: Modifier = Modifier) {
     val state = interactions.state(post)
     val replyHandler = LocalReplyHandler.current
     val quoteHandler = LocalQuoteHandler.current
+    val share = LocalShare.current
     PostActionRow(
         state = state,
         onLike = { interactions.toggleLike(post) },
         onReply = { replyHandler?.invoke(post) },
         onRepost = { interactions.toggleRepost(post) },
         onQuote = quoteHandler?.let { quote -> { quote(post) } },
+        onShare = share?.let { open -> { open(ShareTarget.post(post.id)) } },
         modifier = modifier,
     )
 }
@@ -99,12 +103,15 @@ private fun PostActionRow(
     modifier: Modifier = Modifier,
     /** With this, the repost button opens a menu: repost (or undo it) and quote. */
     onQuote: (() -> Unit)? = null,
+    /** With this, a share button opens the share sheet. */
+    onShare: (() -> Unit)? = null,
 ) {
     val liked = state.liked
     val reposted = state.reposted
     Row(
         modifier = modifier.offset(x = (-8).dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         PostAction(
             // Lucide's heart, filled when liked like the web (Lucide ships outlines only).
@@ -160,6 +167,19 @@ private fun PostActionRow(
                     )
                 }
             }
+        }
+        if (onShare != null) {
+            val label = stringResource(R.string.share)
+            Icon(
+                painter = painterResource(LucideR.drawable.lucide_ic_send_horizontal),
+                contentDescription = label,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(role = Role.Button, onClickLabel = label, onClick = onShare)
+                    .padding(horizontal = 8.dp, vertical = ActionPadding)
+                    .size(14.dp),
+            )
         }
     }
 }
