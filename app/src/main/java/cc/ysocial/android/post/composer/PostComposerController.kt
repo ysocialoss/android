@@ -101,14 +101,16 @@ class Restorable internal constructor(
  * audio files), drafts, and `#topic` / `@mention` suggestions. It outlives the composer being
  * closed, so nothing typed is lost; [dispose] drops what was uploaded but never posted.
  *
- * [quote] makes it write a quote of that post; drafts are only for ordinary posts ([draftsEnabled]).
+ * [quote] makes it write a quote of that post, [replyTo] a reply to it; drafts are only for
+ * ordinary posts ([draftsEnabled]).
  */
 class PostComposerController(
     private val context: Context,
     private val apis: ComposerApis,
     private val scope: CoroutineScope,
     val quote: Post? = null,
-    val draftsEnabled: Boolean = quote == null,
+    val replyTo: Post? = null,
+    val draftsEnabled: Boolean = quote == null && replyTo == null,
     /** Whether the viewer may post now (signed in and approved). */
     private val canPost: () -> Boolean = { true },
 ) {

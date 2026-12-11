@@ -357,6 +357,8 @@
     <string name="composer_close">Close</string>
     <string name="composer_publish">Publish post</string>
     <string name="composer_publish_quote">Publish quote</string>
+    <string name="composer_reply_title">Reply</string>
+    <string name="composer_publish_reply">Publish reply</string>
     <string name="composer_attach">Attach images or audio</string>
     <string name="composer_attach_images">Images</string>
     <string name="composer_attach_audio">Audio file</string>

@@ -1,15 +1,14 @@
 package cc.ysocial.android.post
 
+import cc.ysocial.android.post.composer.PostComposers
+import cc.ysocial.android.post.composer.PostComposerDialog
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.BorderStroke
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Arrangement
@@ -104,8 +103,12 @@ fun PostScreen(
     api: PostsApi,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    /** Opened from a reply button: focus the composer. */
+    /** Opened from a reply button: open the composer. */
     focusReply: Boolean = false,
+    /** Where replies are written; without it (previews) the reply bar does nothing. */
+    composers: PostComposers? = null,
+    /** The viewer's avatar, for the composer. */
+    avatarUrl: String? = null,
 ) {
     val scope = rememberCoroutineScope()
     var thread by remember(postId) { mutableStateOf<LoadedThread?>(null) }
@@ -136,8 +139,8 @@ fun PostScreen(
     LaunchedEffect(postId) { load() }
     // What the composer replies to: the post, unless a reply's button picked that reply.
     var replyTargetId by rememberSaveable(postId) { mutableStateOf<String?>(null) }
-    val composerFocus = remember { FocusRequester() }
-    var focusPending by rememberSaveable(postId) { mutableStateOf(focusReply) }
+    // The reply composer is open; a reply button opens it right away.
+    var composing by rememberSaveable(postId) { mutableStateOf(focusReply) }
     // The reply just sent, to scroll to once the thread shows it.
     var scrollTo by remember(postId) { mutableStateOf<String?>(null) }
     // The viewer's replies go into the thread once posted, in place of their pending copies.
@@ -164,16 +167,10 @@ fun PostScreen(
                     val outgoing = interactions?.outgoingReplies.orEmpty()
                     val shown = remember(loaded, outgoing) { outgoing.fold(loaded) { acc, reply -> acc.withReply(reply) } }
                     val target = loaded.replies.firstOrNull { it.first.id == replyTargetId }?.first ?: loaded.post
-                    LaunchedEffect(focusPending) {
-                        if (focusPending) {
-                            composerFocus.requestFocus()
-                            focusPending = false
-                        }
-                    }
                     CompositionLocalProvider(
                         LocalReplyHandler provides { post ->
                             replyTargetId = post.id.takeIf { it != loaded.post.id }
-                            focusPending = true
+                            composing = true
                         },
                     ) {
                 PullToRefreshBox(
@@ -190,11 +187,14 @@ fun PostScreen(
                     ThreadList(shown, scrollTo = scrollTo, onScrolled = { scrollTo = null })
                 }
                     }
-                    ReplyComposer(
-                        postId = postId,
+                    ReplyBar(
+                        threadId = postId,
                         target = target,
                         isThreadPost = target.id == loaded.post.id,
-                        focus = composerFocus,
+                        composers = composers,
+                        avatarUrl = avatarUrl,
+                        composing = composing,
+                        onComposingChange = { composing = it },
                         onResetTarget = { replyTargetId = null },
                         onSend = { pendingId ->
                             replyTargetId = null
@@ -360,20 +360,33 @@ private fun FocusedPost(post: Post, connectFromPrev: Boolean) {
 }
 
 /**
- * Writes a reply at the bottom of the post view. Signed out, it offers sign-in instead. The text
- * is kept per post view while it's open, and cleared once the reply is posted.
+ * The bar at the bottom of the post view that starts a reply: it shows who the reply is to (and
+ * the start of a reply in progress), and opens the full composer, with images, GIFs, songs, voice
+ * messages and polls. Signed out, it offers sign-in instead. A reply in progress is kept per post
+ * replied to until it's sent or the thread is closed.
  */
 @Composable
-private fun ReplyComposer(
-    postId: String,
+private fun ReplyBar(
+    threadId: String,
     target: Post,
     isThreadPost: Boolean,
-    focus: FocusRequester,
+    composers: PostComposers?,
+    avatarUrl: String?,
+    composing: Boolean,
+    onComposingChange: (Boolean) -> Unit,
     onResetTarget: () -> Unit,
     /** Called with the pending reply's id as it's sent. */
     onSend: (String) -> Unit,
 ) {
     val interactions = LocalPostInteractions.current ?: return
+    // A failed reply comes back into its composer, unless this view is gone by then (a toast then).
+    val alive = remember { booleanArrayOf(true) }
+    DisposableEffect(threadId) {
+        onDispose {
+            alive[0] = false
+            interactions.clearReplyError()
+        }
+    }
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         if (!interactions.canReply) {
             OutlinedButton(
@@ -384,19 +397,9 @@ private fun ReplyComposer(
             }
             return@Surface
         }
-        var text by rememberSaveable(postId) { mutableStateOf("") }
-        val trimmed = text.trim()
-        val length = trimmed.codePointCount(0, trimmed.length)
         val error = interactions.replyError
-        // A failed reply's text comes back here, unless this composer is gone by then (a toast then).
-        val alive = remember { booleanArrayOf(true) }
-        DisposableEffect(postId) {
-            onDispose {
-                alive[0] = false
-                interactions.clearReplyError()
-            }
-        }
-        Column(modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)) {
+        val draft = composers?.replyInProgress(threadId, target.id)?.text?.text?.trim().orEmpty()
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             if (!isThreadPost) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -414,44 +417,68 @@ private fun ReplyComposer(
                     }
                 }
             }
-            Row(verticalAlignment = Alignment.Bottom) {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = {
-                        text = it
-                        if (error != null) interactions.clearReplyError()
-                    },
-                    placeholder = { Text(stringResource(R.string.reply_to, target.author.handle)) },
-                    isError = length > MAX_REPLY_LENGTH || error != null,
-                    supportingText = when {
-                        error != null -> ({ Text(interactionErrorMessage(error)) })
-                        length > MAX_REPLY_LENGTH - 200 -> ({ Text("$length / $MAX_REPLY_LENGTH") })
-                        else -> null
-                    },
-                    maxLines = 6,
-                    shape = RoundedCornerShape(20.dp),
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    modifier = Modifier.weight(1f).focusRequester(focus),
-                )
-                Box(modifier = Modifier.size(52.dp), contentAlignment = Alignment.Center) {
-                    IconButton(
-                        onClick = {
-                            // Shows in the thread at once; the text comes back if it fails.
-                            val pendingId = interactions.sendReply(target, text) { failed ->
-                                if (alive[0] && text.isBlank()) text = failed
-                                alive[0]
-                            }
-                            if (pendingId != null) {
-                                text = ""
-                                onSend(pendingId)
-                            }
-                        },
-                        enabled = length in 1..MAX_REPLY_LENGTH,
-                    ) {
-                        Icon(painterResource(LucideR.drawable.lucide_ic_send_horizontal), stringResource(R.string.reply))
-                    }
+            // Looks like a text field; tapping it opens the composer.
+            Surface(
+                onClick = {
+                    interactions.clearReplyError()
+                    onComposingChange(true)
+                },
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(
+                    1.dp,
+                    if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant,
+                ),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, end = 8.dp)) {
+                    Text(
+                        draft.ifEmpty { stringResource(R.string.reply_to, target.author.handle) },
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (draft.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(vertical = 12.dp),
+                    )
+                    // Hints that a reply can carry more than text.
+                    Icon(
+                        painterResource(LucideR.drawable.lucide_ic_image),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp).size(20.dp),
+                    )
                 }
             }
+            if (error != null) {
+                Text(
+                    interactionErrorMessage(error),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(start = 16.dp, top = 4.dp),
+                )
+            }
         }
+    }
+    if (composing && composers != null) {
+        val controller = composers.reply(threadId, target)
+        PostComposerDialog(
+            controller = controller,
+            avatarUrl = avatarUrl,
+            postError = interactions.replyError,
+            onClearPostError = interactions::clearReplyError,
+            // What's written stays in the controller, shown in the bar, until it's sent.
+            onDismiss = { onComposingChange(false) },
+            onPublish = { outgoing ->
+                val pendingId = interactions.sendReply(target, outgoing) { failed ->
+                    alive[0] && controller.restore(failed)
+                }
+                if (pendingId != null) {
+                    onComposingChange(false)
+                    onSend(pendingId)
+                } else {
+                    controller.restore(outgoing)
+                }
+            },
+        )
     }
 }

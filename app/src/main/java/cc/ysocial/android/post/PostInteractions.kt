@@ -142,22 +142,24 @@ class PostInteractions(
         private set
 
     /**
-     * Sends [text] as a reply to [post]. It shows in [outgoingReplies] at once, and the reply count
-     * goes up; once posted it comes out of [replies]. If it fails, the count goes back, [replyError]
-     * says why, and [onFailed] gets the text back (return false when nothing could take it, and it
-     * becomes a toast). Sending the same text to the same post again reuses the client id, so it's
-     * only posted once. Returns the pending reply's id, or null when nothing was sent.
+     * Sends [outgoing] (from a reply composer) as a reply to [post]. It shows in [outgoingReplies]
+     * at once, attachments and all, and the reply count goes up; once posted it comes out of
+     * [replies]. If it fails, the count goes back, [replyError] says why, and [onFailed] gets it
+     * back (return false when nothing could take it, and it becomes a toast). Sending the same
+     * reply again reuses the client id, so it's only posted once. Returns the pending reply's id,
+     * or null when nothing was sent.
      */
-    fun sendReply(post: Post, text: String, onFailed: (String) -> Boolean = { false }): String? {
+    fun sendReply(post: Post, outgoing: OutgoingPost, onFailed: (OutgoingPost) -> Boolean = { false }): String? {
         if (!canReply) {
             promptForAccess()
             return null
         }
-        val content = text.trim()
-        if (content.isEmpty() || post.pending) return null
-        val key = post.id + "\n" + content
+        if (post.pending) return null
+        val key = post.id + "\n" + outgoing.input.copy(clientId = null)
         val clientId = retryIds.getOrPut(key) { UUID.randomUUID().toString() }
-        val pending = pendingPost(content, clientId, post.id) ?: return null
+        val pending = pendingPost(outgoing.input.content, clientId, post.id)
+            ?.copy(attachments = outgoing.attachments)
+            ?: return null
         // A double tap on send: the first one is already on its way.
         if (outgoingReplies.any { it.id == pending.id }) return null
         outgoingReplies = outgoingReplies + pending
@@ -165,13 +167,13 @@ class PostInteractions(
         replyError = null
         scope.launch {
             try {
-                val reply = api.reply(post.id, content, clientId = clientId).toPost()
+                val reply = api.publishReply(post.id, outgoing.input.copy(clientId = clientId)).toPost()
                 retryIds.remove(key)
                 _replies.tryEmit(reply)
             } catch (failure: ApiError) {
                 update(post) { it.copy(replies = (it.replies - 1).coerceAtLeast(0)) }
                 replyError = failure
-                if (!onFailed(content)) onError(failure)
+                if (!onFailed(outgoing)) onError(failure)
             } finally {
                 outgoingReplies = outgoingReplies.filter { it.id != pending.id }
             }

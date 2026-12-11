@@ -57,6 +57,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -337,6 +338,52 @@ private fun SuggestionCard(content: @Composable () -> Unit) {
 }
 
 /** The post being quoted, as it will show under the quote; not tappable here. */
+/**
+ * The post a reply answers, above the reply in the composer: its author and the start of its
+ * text, then "Replying to @handle".
+ */
+@Composable
+internal fun ComposerReplyContext(post: Post, modifier: Modifier = Modifier) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            UserAvatar(url = post.author.avatarUrl, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                post.author.displayName,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Text(
+                " @" + post.author.handle,
+                style = MaterialTheme.typography.labelLarge,
+                color = muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (post.text.isNotBlank()) {
+            Text(
+                post.text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = muted,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 32.dp),
+            )
+        }
+        Text(
+            stringResource(R.string.replying_to, post.author.handle),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 32.dp),
+        )
+    }
+}
+
 @OptIn(ExperimentalTime::class)
 @Composable
 internal fun ComposerQuotePreview(post: Post, modifier: Modifier = Modifier) {

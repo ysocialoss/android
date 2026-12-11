@@ -309,7 +309,14 @@ private fun AuthGate(
                             postId = entry.removePrefix("r:"),
                             api = posts,
                             focusReply = entry.startsWith("r:"),
-                            onBack = { postStack.removeAt(postStack.lastIndex) },
+                            composers = composers,
+                            avatarUrl = account?.avatarUrl,
+                            onBack = {
+                                // Its unsent replies go with it, unless the same post is still open further down.
+                                val threadId = entry.removePrefix("r:")
+                                postStack.removeAt(postStack.lastIndex)
+                                if (postStack.none { it.removePrefix("r:") == threadId }) composers.endReplies(threadId)
+                            },
                         )
                     }
                 }

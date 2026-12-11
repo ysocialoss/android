@@ -84,7 +84,8 @@ import com.composables.icons.lucide.R as LucideR
 /**
  * The post composer, full screen: text with `#topic` and `@mention` suggestions, up to four
  * images, a GIF, a song, a voice message or audio file, a poll, and drafts, like the web composer.
- * With [PostComposerController.quote] it writes a quote of that post.
+ * With [PostComposerController.quote] it writes a quote of that post; with
+ * [PostComposerController.replyTo] a reply, shown under the post it answers.
  *
  * [onDismiss] closes it; the controller keeps what's in it. Closing a composer with unsaved work
  * asks to save it as a draft or discard it first, when drafts are on. [onPublish] gets the post to
@@ -101,6 +102,7 @@ fun PostComposerDialog(
 ) {
     val context = LocalContext.current
     val quote = controller.quote
+    val replyTo = controller.replyTo
     var leaving by rememberSaveable { mutableStateOf(false) }
     var gifPicker by rememberSaveable { mutableStateOf(false) }
     var songPicker by rememberSaveable { mutableStateOf(false) }
@@ -172,7 +174,13 @@ fun PostComposerDialog(
                         Icon(painterResource(LucideR.drawable.lucide_ic_x), stringResource(R.string.composer_close))
                     }
                     Text(
-                        stringResource(if (quote != null) R.string.composer_quote_title else R.string.new_post),
+                        stringResource(
+                            when {
+                                quote != null -> R.string.composer_quote_title
+                                replyTo != null -> R.string.composer_reply_title
+                                else -> R.string.new_post
+                            },
+                        ),
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.weight(1f),
                     )
@@ -186,6 +194,8 @@ fun PostComposerDialog(
                         .padding(bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    // The post being answered, above the reply, as the conversation reads.
+                    replyTo?.let { ComposerReplyContext(it) }
                     Row {
                         UserAvatar(url = avatarUrl, modifier = Modifier.padding(top = 4.dp).size(40.dp))
                         Spacer(Modifier.width(12.dp))
@@ -193,7 +203,11 @@ fun PostComposerDialog(
                             ComposerTextField(
                                 controller = controller,
                                 enabled = controller.voice !is ComposerVoice.Recording,
-                                placeholder = if (quote != null) stringResource(R.string.composer_quote_placeholder) else null,
+                                placeholder = when {
+                                    quote != null -> stringResource(R.string.composer_quote_placeholder)
+                                    replyTo != null -> stringResource(R.string.reply_to, replyTo.author.handle)
+                                    else -> null
+                                },
                                 onChange = { if (postError != null) onClearPostError() },
                                 focus = focus,
                             )
@@ -476,7 +490,13 @@ private fun ComposerBottomBar(controller: PostComposerController, onDrafts: () -
         FilledIconButton(onClick = onPublish, enabled = controller.canPublish, modifier = Modifier.padding(end = 4.dp)) {
             Icon(
                 painterResource(LucideR.drawable.lucide_ic_arrow_up),
-                stringResource(if (controller.quote != null) R.string.composer_publish_quote else R.string.composer_publish),
+                stringResource(
+                    when {
+                        controller.quote != null -> R.string.composer_publish_quote
+                        controller.replyTo != null -> R.string.composer_publish_reply
+                        else -> R.string.composer_publish
+                    },
+                ),
             )
         }
     }
