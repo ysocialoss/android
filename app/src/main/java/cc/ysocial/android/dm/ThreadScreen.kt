@@ -484,10 +484,12 @@ private fun MessageRow(
                     )
                 }
                 MessageAttachments(message, payload, own, media, selfId)
-                if (payload.text.isNotBlank()) {
+                if (payload.text.isNotBlank() && !isOnlyCard(payload.text)) {
                     val linkColor = if (own) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
                     Bubble(linkedText(payload.text, linkColor), own = own, emojiOnly = isEmojiOnly(payload.text))
                 }
+                // Like on the web: cards for the text's links, under it.
+                if (payload.text.isNotBlank()) MessageEmbedCards(payload.text, media.thread)
             }
             val reactions = message.reactions.groupingBy { it.emoji }.eachCount()
             if (reactions.isNotEmpty()) {

@@ -97,8 +97,8 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
         )
         val scope = MainScope()
         posts = PostsApi(httpClient)
-        postMedia = PostMedia(BuildConfig.API_URL, httpClient, posts, SongsApi(httpClient), PostAudioPlayer(this, scope))
         profiles = ProfilesApi(httpClient)
+        postMedia = PostMedia(BuildConfig.API_URL, httpClient, posts, SongsApi(httpClient), profiles, PostAudioPlayer(this, scope))
         homeFeed = HomeFeedController(FeedApi(httpClient), posts, scope)
         session = SessionController(
             baseUrl = BuildConfig.API_URL,

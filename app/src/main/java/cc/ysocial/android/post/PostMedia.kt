@@ -3,8 +3,10 @@ package cc.ysocial.android.post
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import cc.ysocial.shared.api.PostsApi
+import cc.ysocial.shared.api.ProfilesApi
 import cc.ysocial.shared.api.SongsApi
 import cc.ysocial.shared.contract.PostEdits
+import cc.ysocial.shared.contract.ProfileCard
 import cc.ysocial.shared.contract.PostSong
 import cc.ysocial.shared.contract.WebsiteLink
 import cc.ysocial.shared.contract.WebsitePreview
@@ -41,6 +43,7 @@ class PostMedia(
     private val client: HttpClient,
     private val posts: PostsApi,
     private val songs: SongsApi,
+    private val profiles: ProfilesApi,
     val audio: PostAudioPlayer,
 ) {
     /** Hosts whose links are this site's own, so links to posts there become post chips. */
@@ -48,6 +51,7 @@ class PostMedia(
 
     private val linkDetails = LruStateMap<String, LinkDetails>(MAX_CACHED)
     private val linkedPosts = LruStateMap<String, LinkedPost>(MAX_CACHED)
+    private val linkedProfiles = LruStateMap<String, LinkedProfile>(MAX_CACHED)
     private val freshSongs = mutableStateMapOf<Long, PostSong>()
     private val loading = HashSet<String>()
 
@@ -94,6 +98,24 @@ class PostMedia(
             }
         } finally {
             loading.remove("post:$postId")
+        }
+    }
+
+    /** A profile linked from a message, by lowercase handle; null until loaded. */
+    fun linkedProfile(handle: String): LinkedProfile? = linkedProfiles[handle.lowercase()]
+
+    suspend fun loadLinkedProfile(handle: String) {
+        val key = handle.lowercase()
+        if (linkedProfiles[key] != null || !loading.add("profile:$key")) return
+        try {
+            linkedProfiles[key] = try {
+                LinkedProfile.Found(profiles.card(key))
+            } catch (error: ApiError) {
+                if (error.isTransient) return
+                LinkedProfile.Missing
+            }
+        } finally {
+            loading.remove("profile:$key")
         }
     }
 
@@ -152,6 +174,13 @@ sealed interface LinkedPost {
 
     /** Deleted, hidden, or never there. */
     data object Missing : LinkedPost
+}
+
+sealed interface LinkedProfile {
+    data class Found(val card: ProfileCard) : LinkedProfile
+
+    /** Unknown handle, or it can't be shown. */
+    data object Missing : LinkedProfile
 }
 
 /** An observable map that forgets its oldest entries past [capacity]. */

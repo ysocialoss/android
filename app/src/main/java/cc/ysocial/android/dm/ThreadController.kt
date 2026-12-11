@@ -90,7 +90,7 @@ class ThreadController(
     var editing by mutableStateOf<DmMessage?>(null)
         private set
 
-    /** Link previews by URL; null while loading or when the site has none. */
+    /** Link previews by URL, once loaded; null when the site has none. */
     val previews = mutableStateMapOf<String, LinkPreview?>()
 
     private val newer = Mutex()
@@ -101,7 +101,7 @@ class ThreadController(
     private val files = object : LruCache<String, ByteArray>(48 * 1024 * 1024) {
         override fun sizeOf(key: String, value: ByteArray) = value.size
     }
-    private val downloads = HashMap<String, Deferred<ByteArray>>()
+    private val downloads = HashMap<String, Deferred<Result<ByteArray>>>()
 
     val selfId: String get() = session.userId
 
@@ -356,15 +356,19 @@ class ThreadController(
     private suspend fun cached(id: String, load: suspend () -> ByteArray): ByteArray {
         files.get(id)?.let { return it }
         val job = downloads.getOrPut(id) {
+            // Never let this async fail. [scope] is a composition scope, and a failed async cancels
+            // it (even if await() catches) and with it Compose's Recomposer. The UI then froze
+            // silently. no crash, no log NOTHING. Errors go to the caller via getOrThrow() instead.
+            // Bro this was such a pain to debug. I fucking hate my life - GaLiGrü whz (likebot)
             scope.async {
                 try {
-                    load().also { files.put(id, it) }
+                    runCatching { load() }.onSuccess { files.put(id, it) }
                 } finally {
                     downloads.remove(id)
                 }
             }
         }
-        return job.await()
+        return job.await().getOrThrow()
     }
 
     /** Loads a link's preview card once. */
@@ -381,8 +385,9 @@ class ThreadController(
         }
     }
 
-    suspend fun previewImage(url: String, key: String): ByteArray? = try {
-        cached("preview:$key") { session.api.linkPreviewAsset("image", url, key) }
+    /** A preview's `"image"` or `"icon"`. */
+    suspend fun previewAsset(kind: String, url: String, key: String): ByteArray? = try {
+        cached("preview:$kind:$key") { session.api.linkPreviewAsset(kind, url, key) }
     } catch (cancel: CancellationException) {
         throw cancel
     } catch (_: Exception) {

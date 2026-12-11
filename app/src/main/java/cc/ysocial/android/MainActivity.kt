@@ -254,6 +254,23 @@ private fun AuthGate(
             LocalQuoteHandler provides quotePost,
             LocalShare provides share,
         ) {
+            // An open chat covers the tabs; posts and profiles opened from it go on top.
+            val dmSession = dm.session
+            val dmDevice = dm.ready?.device
+            val openChat = dm.openConversationId
+            val dmReady = dm.ready
+            if (dm.settingsOpen && dmReady != null) {
+                DmSettingsScreen(dm = dm, ready = dmReady, onBack = dm::closeSettings)
+            }
+            if (openChat != null && dmSession != null && dmDevice != null) {
+                ThreadScreen(
+                    dm = dm,
+                    session = dmSession,
+                    device = dmDevice,
+                    conversationId = openChat,
+                    onTyping = realtime::typing,
+                )
+            }
             // Keyed by position, so each stacked view keeps its own scroll and loaded thread.
             postStack.forEachIndexed { index, entry ->
                 key(index, entry) {
@@ -275,23 +292,6 @@ private fun AuthGate(
                     }
                 }
             }
-        }
-        // An open chat covers the tabs.
-        val dmSession = dm.session
-        val dmDevice = dm.ready?.device
-        val openChat = dm.openConversationId
-        val dmReady = dm.ready
-        if (dm.settingsOpen && dmReady != null) {
-            DmSettingsScreen(dm = dm, ready = dmReady, onBack = dm::closeSettings)
-        }
-        if (openChat != null && dmSession != null && dmDevice != null) {
-            ThreadScreen(
-                dm = dm,
-                session = dmSession,
-                device = dmDevice,
-                conversationId = openChat,
-                onTyping = realtime::typing,
-            )
         }
         sharing?.let { target -> ShareSheet(target = target, dm = dm, onDismiss = { sharing = null }) }
         val newPost = composers.newPost

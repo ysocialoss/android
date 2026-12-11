@@ -61,7 +61,6 @@ import cc.ysocial.android.ui.components.Waveform
 import cc.ysocial.android.ui.components.clock
 import cc.ysocial.shared.dm.DmMessage
 import cc.ysocial.shared.dm.DmPayload
-import cc.ysocial.shared.dm.LinkPreview
 import cc.ysocial.shared.dm.MessageFile
 import cc.ysocial.shared.dm.MessageGif
 import cc.ysocial.shared.dm.MessagePoll
@@ -86,12 +85,6 @@ class MessageMedia(
 
 private val linkPattern = Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE)
 
-/** http(s) links in [text], without trailing punctuation. */
-fun linksIn(text: String): List<String> = linkPattern.findAll(text)
-    .map { it.value.trimEnd('.', ',', '!', '?', ':', ';', ')', ']', '\'', '"') }
-    .filter { it.length > 8 }
-    .toList()
-
 /** The text, with links tappable. */
 fun linkedText(text: String, color: Color): AnnotatedString = buildAnnotatedString {
     var index = 0
@@ -105,7 +98,7 @@ fun linkedText(text: String, color: Color): AnnotatedString = buildAnnotatedStri
     append(text, index, text.length)
 }
 
-/** The parts of a message besides its text: GIF, poll, voice, file, link preview. */
+/** The parts of a message besides its text: GIF, poll, voice, file. Link cards go under the text ([MessageEmbedCards]). */
 @Composable
 fun MessageAttachments(message: DmMessage, payload: DmPayload, own: Boolean, media: MessageMedia, selfId: String) {
     payload.file?.let { file ->
@@ -114,11 +107,6 @@ fun MessageAttachments(message: DmMessage, payload: DmPayload, own: Boolean, med
     payload.voice?.let { VoiceView(it, own, media.thread) }
     payload.gif?.let { GifView(it, media.baseUrl) }
     payload.poll?.let { PollView(it, message, selfId, media.thread) }
-    if (payload.file == null && payload.voice == null && payload.gif == null && payload.poll == null) {
-        linksIn(payload.text).firstOrNull { it.startsWith("https://", ignoreCase = true) }?.let { url ->
-            LinkPreviewCard(url, media.thread)
-        }
-    }
 }
 
 @Composable
@@ -328,44 +316,6 @@ private fun PollView(poll: MessagePoll, message: DmMessage, selfId: String, thre
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-    }
-}
-
-@Composable
-private fun LinkPreviewCard(url: String, thread: ThreadController) {
-    LaunchedEffect(url) { thread.preview(url) }
-    val preview: LinkPreview = thread.previews[url] ?: return
-    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-    val image by produceState<ByteArray?>(null, preview.imageKey) {
-        value = preview.imageKey?.let { thread.previewImage(url, it) }
-    }
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.widthIn(max = 280.dp).fillMaxWidth().padding(top = 4.dp),
-    ) {
-        Column(Modifier.clickable { runCatching { uriHandler.openUri(preview.href) } }) {
-            image?.let {
-                AsyncImage(
-                    model = it,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().aspectRatio(1.91f),
-                )
-            }
-            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    preview.siteName ?: runCatching { java.net.URI(preview.href).host }.getOrNull().orEmpty(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-                Text(preview.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                preview.description?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-            }
         }
     }
 }

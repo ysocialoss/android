@@ -464,4 +464,8 @@
     <string name="share_sign_in_profiles">Sign in to send profiles in Messages.</string>
     <string name="share_dm_setup">Messages isn\'t set up on this phone yet. Open Messages to set it up.</string>
     <string name="share_no_recent">No recent conversations yet. Pick someone with the plus.</string>
+    <string name="dm_embed_load_video">Load video</string>
+    <string name="dm_embed_show_image">Show image</string>
+    <string name="dm_embed_video">YouTube video</string>
+    <string name="dm_embed_image">Shared image</string>
 </resources>
