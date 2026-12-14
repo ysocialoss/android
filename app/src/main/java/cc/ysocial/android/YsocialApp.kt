@@ -231,6 +231,7 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
             trust = DmTrust(KeystoreDmStore(this)),
             scope = scope,
             gifs = GifsApi(httpClient),
+            suggestions = suggestions,
             baseUrl = BuildConfig.API_URL,
             deviceLabel = deviceLabel(),
             deviceKind = if (resources.configuration.smallestScreenWidthDp >= 600) "tablet" else "phone",

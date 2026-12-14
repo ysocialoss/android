@@ -238,7 +238,7 @@ private fun FollowRow(relations: RelationsController, author: PostAuthor, onClic
 }
 
 @Composable
-private fun MenuRow(
+internal fun MenuRow(
     @DrawableRes icon: Int,
     label: String,
     destructive: Boolean = false,

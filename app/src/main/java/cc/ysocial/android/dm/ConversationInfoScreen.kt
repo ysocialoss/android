@@ -146,6 +146,12 @@ fun ConversationInfoScreen(thread: ThreadController, context: ConversationContex
                 }
 
                 SectionTitle(stringResource(R.string.dm_actions))
+                val muted = dm.conversations.find { it.id == context.id }?.muted == true
+                ActionRow(
+                    if (muted) LucideR.drawable.lucide_ic_bell else LucideR.drawable.lucide_ic_bell_off,
+                    stringResource(if (muted) R.string.dm_unmute else R.string.dm_mute),
+                    destructive = false,
+                ) { dm.setMuted(context.id, !muted) }
                 if (context.isGroup) {
                     ActionRow(LucideR.drawable.lucide_ic_log_out, stringResource(R.string.dm_leave_group), destructive = true) { confirmLeave = true }
                 } else {
@@ -171,17 +177,16 @@ fun ConversationInfoScreen(thread: ThreadController, context: ConversationContex
         )
     }
     if (adding) {
-        TextDialog(
-            title = stringResource(R.string.dm_add_people),
-            label = stringResource(R.string.dm_handles_label),
-            initial = "",
-            maxLength = 400,
-            allowEmpty = false,
-            onConfirm = { value ->
-                val handles = parseHandles(value)
-                if (handles.isNotEmpty()) thread.addMembers(handles) { adding = false }
-            },
+        NewChatSheet(
+            api = dm.suggestions,
+            selfId = context.self.id,
+            busy = thread.busy,
+            error = thread.actionError,
+            onStart = { handles, _ -> thread.addMembers(handles) { adding = false } },
             onDismiss = { adding = false },
+            adding = true,
+            limit = GROUP_LIMIT - context.members.size,
+            excluded = context.members.mapTo(HashSet()) { it.id },
         )
     }
     if (confirmLeave) {
@@ -199,10 +204,6 @@ fun ConversationInfoScreen(thread: ThreadController, context: ConversationContex
         )
     }
 }
-
-/** Handles separated by commas or spaces, without @. */
-fun parseHandles(value: String): List<String> =
-    value.split(',', ' ', '\n').map { it.trim().removePrefix("@") }.filter { Regex("^[A-Za-z0-9_]{3,32}$").matches(it) }.distinct()
 
 @Composable
 private fun MemberRow(

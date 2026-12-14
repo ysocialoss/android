@@ -118,7 +118,7 @@ fun ThreadScreen(
         thread.load()
         dm.changes.filter { it.id == null || it.id == conversationId }.collect { thread.onChanged(it.messageId) }
     }
-    var infoOpen by rememberSaveable { mutableStateOf(false) }
+    var infoOpen by rememberSaveable(conversationId) { mutableStateOf(dm.openInfo) }
     var viewing by remember { mutableStateOf<MessageFile?>(null) }
     var saving by remember { mutableStateOf<MessageFile?>(null) }
     var actionsFor by remember { mutableStateOf<DmMessage?>(null) }

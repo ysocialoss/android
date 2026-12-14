@@ -26,6 +26,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
+import cc.ysocial.shared.api.SuggestionsApi
 
 sealed interface DmState {
     /** Signed out, or the account can't message (waitlisted or banned). */
@@ -51,6 +52,8 @@ class DmController(
     private val trust: DmTrust,
     private val scope: CoroutineScope,
     val gifs: GifsApi,
+    /** Finds people to write to. */
+    val suggestions: SuggestionsApi,
     val baseUrl: String,
     private val deviceLabel: String,
     private val deviceKind: String,
@@ -92,6 +95,7 @@ class DmController(
     /** Unread messages in all chats, for the tab's badge. Known even before this phone's keys are set up. */
     var unreadCount by mutableIntStateOf(0)
         private set
+    private var unreadKnown = false
     private var unreadJob: Job? = null
     var busy by mutableStateOf(false)
         private set
@@ -131,6 +135,7 @@ class DmController(
         typing.clear()
         unreadJob?.cancel()
         unreadCount = 0
+        unreadKnown = false
         session = userId?.let { DmSession(api, trust, it) }
         state = if (userId == null) DmState.Off else DmState.Loading
         if (userId != null) {
@@ -147,6 +152,7 @@ class DmController(
             delay(UNREAD_DEBOUNCE_MS)
             try {
                 unreadCount = api.unread().unread
+                unreadKnown = true
             } catch (_: ApiError) {
                 // The next event or check updates it.
             }
@@ -302,6 +308,46 @@ class DmController(
         loadConversations()
     }
 
+    /** Muted, a conversation sends no notifications and doesn't ring. */
+    fun setMuted(id: String, muted: Boolean) {
+        val before = conversations
+        conversations = before.map { if (it.id == id) it.copy(muted = muted) else it }
+        scope.launch {
+            try {
+                api.setMuted(id, muted)
+            } catch (error: ApiError) {
+                conversations = conversations.map { if (it.id == id) it.copy(muted = !muted) else it }
+                listError = dmErrorMessage(error)
+            }
+        }
+    }
+
+    /** More is unread than what waits under the requests. */
+    val canReadAll: Boolean
+        get() {
+            val selfId = ready?.device?.userId ?: return false
+            return conversations.any { it.isUnreadFor(selfId) } ||
+                unreadKnown && unreadCount > conversations.filter { it.isRequestFor(selfId) }.sumOf { it.unread }
+        }
+
+    /** Marks every chat as read, except requests. */
+    fun readAll() = act {
+        val ready = ready ?: return@act
+        api.readAll(ready.device)
+        val selfId = ready.device.userId
+        conversations = conversations.map { if (it.isRequestFor(selfId)) it else it.copy(unread = 0) }
+        refreshUnread()
+        loadConversations()
+    }
+
+    /** Leaves a group from the list. */
+    fun leaveGroup(id: String) = act {
+        val ready = ready ?: return@act
+        api.leave(id, ready.device)
+        if (openConversationId == id) openConversationId = null
+        loadConversations()
+    }
+
     /** Hides a conversation until something new arrives. */
     fun closeConversation(id: String) = act {
         val ready = ready ?: return@act
@@ -369,7 +415,9 @@ class DmController(
         loadConversations()
     }
 
-    fun open(id: String) {
+    /** Opens a conversation, with [info] at who's in it. */
+    fun open(id: String, info: Boolean = false) {
+        openInfo = info
         openConversationId = id
     }
 
@@ -377,6 +425,10 @@ class DmController(
         openConversationId = null
         loadConversations()
     }
+
+    /** Whether the conversation was opened for its info. */
+    var openInfo = false
+        private set
 
     fun clearActionError() {
         actionError = null

@@ -19,8 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -30,7 +28,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,8 +46,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import cc.ysocial.android.R
@@ -65,6 +60,21 @@ import cc.ysocial.shared.dm.InviteStatus
 import com.composables.icons.lucide.R as LucideR
 import cc.ysocial.android.ui.components.PaintedName
 import cc.ysocial.android.presence.StatusAvatar
+import androidx.annotation.StringRes
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import cc.ysocial.android.post.LocalOpenProfile
+import cc.ysocial.android.post.menu.MenuRow
+import kotlinx.coroutines.launch
 
 /** Why the Messages tab can't show conversations, if it can't. */
 enum class MessagesAccess { SignedOut, Waitlisted, Allowed }
@@ -91,6 +101,11 @@ fun MessagesScreen(
                 modifier = Modifier.weight(1f),
             )
             if (access == MessagesAccess.Allowed && ready != null) {
+                if (controller.canReadAll) {
+                    IconButton(onClick = controller::readAll, enabled = !controller.busy) {
+                        Icon(painterResource(LucideR.drawable.lucide_ic_check_check), stringResource(R.string.dm_read_all))
+                    }
+                }
                 IconButton(onClick = controller::openSettings) {
                     Icon(painterResource(LucideR.drawable.lucide_ic_settings), stringResource(R.string.dm_settings_title))
                 }
@@ -122,7 +137,9 @@ fun MessagesScreen(
         }
     }
     if (composing && ready != null) {
-        NewMessageDialog(
+        NewChatSheet(
+            api = controller.suggestions,
+            selfId = ready.device.userId,
             busy = controller.busy,
             error = controller.actionError,
             onStart = { handles, name ->
@@ -197,17 +214,47 @@ private fun DeviceContent(controller: DmController, device: DeviceState, onCompo
     }
 }
 
+/** Which conversations the list shows. */
+private enum class ChatFilter(@StringRes val label: Int, @StringRes val empty: Int) {
+    All(R.string.dm_filter_all, R.string.messages_empty),
+    Requests(R.string.dm_filter_requests, R.string.dm_no_requests),
+    Unread(R.string.dm_filter_unread, R.string.dm_no_unread),
+}
+
+private fun Conversation.shownIn(filter: ChatFilter, selfId: String) = when (filter) {
+    ChatFilter.All -> !isRequestFor(selfId) && !isBlockedBy(selfId)
+    ChatFilter.Requests -> isRequestFor(selfId) || isBlockedBy(selfId)
+    ChatFilter.Unread -> isUnreadFor(selfId)
+}
+
 @Composable
 private fun ConversationList(controller: DmController, ready: DeviceState.Ready, onCompose: () -> Unit) {
+    val selfId = ready.device.userId
     var approving by remember { mutableStateOf<ApprovalRequest?>(null) }
+    var filter by rememberSaveable { mutableStateOf(ChatFilter.All) }
+    var held by remember { mutableStateOf<String?>(null) }
+    val shown = controller.conversations.filter { it.shownIn(filter, selfId) }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ChatFilter.entries.forEach { entry ->
+            val count = when (entry) {
+                ChatFilter.All -> 0
+                ChatFilter.Requests -> controller.conversations.count { it.isRequestFor(selfId) }
+                ChatFilter.Unread -> controller.conversations.count { it.isUnreadFor(selfId) }
+            }
+            FilterPill(stringResource(entry.label), count, selected = entry == filter) { filter = entry }
+        }
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = LocalFloatingNavPadding.current),
+        contentPadding = PaddingValues(top = 4.dp, bottom = LocalFloatingNavPadding.current),
     ) {
         items(ready.requests, key = { "request:" + it.device.id }) { request ->
             DeviceRequestCard(request, onApprove = { approving = request })
         }
-        controller.listError?.let { error ->
+        (controller.listError ?: controller.actionError)?.let { error ->
             item(key = "error") {
                 Text(
                     text = error,
@@ -223,26 +270,28 @@ private fun ConversationList(controller: DmController, ready: DeviceState.Ready,
                     CircularProgressIndicator()
                 }
             }
-        } else if (controller.conversations.isEmpty() && controller.listError == null) {
+        } else if (shown.isEmpty() && controller.listError == null) {
             item(key = "empty") {
                 Text(
-                    text = stringResource(R.string.messages_empty),
+                    text = stringResource(filter.empty),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().clickable(onClick = onCompose).padding(32.dp),
+                    modifier = Modifier.fillMaxWidth().clickable(enabled = filter == ChatFilter.All, onClick = onCompose).padding(32.dp),
                 )
             }
         }
-        items(controller.conversations, key = { it.id }) { conversation ->
+        items(shown, key = { it.id }) { conversation ->
             ConversationRow(
                 conversation = conversation,
-                selfId = ready.device.userId,
+                selfId = selfId,
                 typing = controller.typing[conversation.id].orEmpty().isNotEmpty(),
                 onClick = { controller.open(conversation.id) },
+                onHold = { held = conversation.id },
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
         }
     }
+    controller.conversations.find { it.id == held }?.let { ConversationActions(it, selfId, controller) { held = null } }
     approving?.let { request ->
         AlertDialog(
             onDismissRequest = { approving = null },
@@ -280,17 +329,120 @@ private fun DeviceRequestCard(request: ApprovalRequest, onApprove: () -> Unit) {
 }
 
 @Composable
-private fun ConversationRow(conversation: Conversation, selfId: String, typing: Boolean, onClick: () -> Unit) {
+private fun FilterPill(label: String, count: Int, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val content = if (selected) colors.surface else colors.onSurfaceVariant
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(if (selected) colors.onSurface else colors.surfaceVariant.copy(alpha = 0.6f))
+            .selectable(selected, role = Role.Tab, onClick = onClick)
+            .heightIn(min = 34.dp)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = content)
+        if (count > 0) {
+            Box(
+                Modifier
+                    .background(if (selected) content.copy(alpha = 0.2f) else colors.primary, CircleShape)
+                    .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
+                    .padding(horizontal = 5.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (count > 99) "99+" else "$count",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) content else colors.onPrimary,
+                )
+            }
+        }
+    }
+}
+
+/** What a long press on a chat offers. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ConversationActions(conversation: Conversation, selfId: String, controller: DmController, onDismiss: () -> Unit) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    var leaving by remember { mutableStateOf(false) }
+    fun choose(action: () -> Unit) {
+        scope.launch { sheet.hide() }.invokeOnCompletion {
+            onDismiss()
+            action()
+        }
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+            Text(
+                conversationTitle(conversation, selfId),
+                style = MaterialTheme.typography.titleSmall,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            )
+            MenuRow(
+                if (conversation.muted) LucideR.drawable.lucide_ic_bell else LucideR.drawable.lucide_ic_bell_off,
+                stringResource(if (conversation.muted) R.string.dm_unmute else R.string.dm_mute),
+            ) { choose { controller.setMuted(conversation.id, !conversation.muted) } }
+            MenuRow(
+                if (conversation.isGroup) LucideR.drawable.lucide_ic_users else LucideR.drawable.lucide_ic_shield_check,
+                stringResource(if (conversation.isGroup) R.string.dm_group_info else R.string.dm_security_code),
+            ) { choose { controller.open(conversation.id, info = true) } }
+            val openProfile = LocalOpenProfile.current
+            val peer = conversation.peer
+            if (!conversation.isGroup && peer != null && openProfile != null) {
+                MenuRow(LucideR.drawable.lucide_ic_user, stringResource(R.string.open_profile)) { choose { openProfile(peer.handle) } }
+            }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            if (conversation.isGroup) {
+                MenuRow(LucideR.drawable.lucide_ic_log_out, stringResource(R.string.dm_leave_group), destructive = true) { leaving = true }
+            } else {
+                MenuRow(LucideR.drawable.lucide_ic_eye_off, stringResource(R.string.dm_close_chat), destructive = true) {
+                    choose { controller.closeConversation(conversation.id) }
+                }
+            }
+        }
+    }
+    if (leaving) {
+        AlertDialog(
+            onDismissRequest = { leaving = false },
+            title = { Text(stringResource(R.string.dm_leave_group)) },
+            text = { Text(stringResource(R.string.dm_leave_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    leaving = false
+                    choose { controller.leaveGroup(conversation.id) }
+                }) { Text(stringResource(R.string.dm_leave), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { leaving = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ConversationRow(
+    conversation: Conversation,
+    selfId: String,
+    typing: Boolean,
+    onClick: () -> Unit,
+    onHold: () -> Unit,
+) {
     val title = conversationTitle(conversation, selfId)
     val subtitle = when {
         typing -> stringResource(R.string.typing)
-        conversation.inviteStatus == InviteStatus.Pending && conversation.invitedBy != null && conversation.invitedBy != selfId ->
-            stringResource(R.string.message_request)
-        conversation.inviteStatus == InviteStatus.Pending && conversation.invitedBy == selfId -> stringResource(R.string.request_sent)
+        conversation.isBlockedBy(selfId) -> stringResource(R.string.dm_blocked)
+        conversation.isRequestFor(selfId) -> stringResource(if (conversation.isGroup) R.string.dm_group_invite else R.string.message_request)
+        conversation.inviteStatus == InviteStatus.Pending -> stringResource(R.string.request_sent)
+        conversation.inviteStatus == InviteStatus.Declined -> stringResource(R.string.dm_request_declined)
         else -> conversation.lastMessageAtMillis?.let { timeAgo(it) } ?: ""
     }
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onHold).padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (conversation.isGroup) {
@@ -316,6 +468,14 @@ private fun ConversationRow(conversation: Conversation, selfId: String, typing: 
                     maxLines = 1,
                 )
             }
+        }
+        if (conversation.muted) {
+            Icon(
+                painterResource(LucideR.drawable.lucide_ic_bell_off),
+                stringResource(R.string.dm_muted),
+                Modifier.padding(horizontal = 8.dp).size(16.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         if (conversation.unread > 0) {
             val label = stringResource(R.string.unread_count, conversation.unread)
@@ -345,47 +505,6 @@ fun conversationTitle(conversation: Conversation, selfId: String): String =
     conversation.name
         ?: conversation.peer?.displayName
         ?: conversation.members.filter { it.id != selfId }.joinToString(", ") { it.displayName }.ifEmpty { stringResource(R.string.group_chat) }
-
-@Composable
-private fun NewMessageDialog(busy: Boolean, error: String?, onStart: (List<String>, String?) -> Unit, onDismiss: () -> Unit) {
-    var handle by rememberSaveable { mutableStateOf("") }
-    var name by rememberSaveable { mutableStateOf("") }
-    val handles = parseHandles(handle)
-    // Up to 9 others in a group; several handles start one.
-    val valid = handles.size in 1..9
-    val group = handles.size > 1
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.new_message)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = handle,
-                    onValueChange = { handle = it },
-                    label = { Text(stringResource(R.string.handle_label)) },
-                    supportingText = { Text(stringResource(R.string.dm_handles_hint)) },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { if (valid && !busy) onStart(handles, name.ifBlank { null }) }),
-                )
-                if (group) {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it.take(64) },
-                        label = { Text(stringResource(R.string.dm_group_name_optional)) },
-                        singleLine = true,
-                    )
-                }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onStart(handles, name.ifBlank { null }) }, enabled = valid && !busy) {
-                Text(stringResource(if (group) R.string.dm_start_group else R.string.start_chat))
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
-}
 
 /** A centered message with an icon, optional title, a code to compare, and actions. */
 @Composable

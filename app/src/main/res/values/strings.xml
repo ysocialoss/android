@@ -1134,4 +1134,23 @@
         <item quantity="other">Also include the %1$d messages they sent before it</item>
     </plurals>
     <string name="status">Status</string>
+    <string name="dm_filter_all">All</string>
+    <string name="dm_filter_requests">Requests</string>
+    <string name="dm_filter_unread">Unread</string>
+    <string name="dm_no_requests">No message requests.</string>
+    <string name="dm_no_unread">You\'re all caught up.</string>
+    <string name="dm_read_all">Mark all as read</string>
+    <string name="dm_mute">Mute conversation</string>
+    <string name="dm_unmute">Unmute conversation</string>
+    <string name="dm_muted">Muted</string>
+    <string name="dm_security_code">Security code</string>
+    <string name="dm_blocked">Blocked</string>
+    <string name="dm_group_invite">Group invite</string>
+    <string name="dm_request_declined">Request declined</string>
+    <string name="dm_remove_person">Remove</string>
+    <string name="dm_person_chosen">Chosen</string>
+    <string name="dm_new_hint">Search for someone by name or handle. Choose several people to start a group.</string>
+    <string name="dm_add_hint">Search for people by name or handle.</string>
+    <string name="dm_group_full">That\'s as many people as a group can have.</string>
+    <string name="dm_add">Add</string>
 </resources>
