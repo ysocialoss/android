@@ -28,7 +28,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import cc.ysocial.android.account.AccountApis
-import cc.ysocial.android.BuildConfig
 import cc.ysocial.android.dm.DmController
 import cc.ysocial.android.R
 import cc.ysocial.android.relations.RelationsController
@@ -42,6 +41,7 @@ import com.composables.icons.lucide.R as LucideR
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import cc.ysocial.android.auth.legalPage
 
 /**
  * Read receipts, blocked accounts, chat devices, what the feed learns from, and the viewer's data.
@@ -126,7 +126,7 @@ private fun FeedActivitySettings(api: FeedApi) {
     SettingsGroupTitle(stringResource(R.string.feed_activity))
     SettingsNote(stringResource(R.string.feed_activity_body))
     TextButton(
-        onClick = { openInBrowser(context, "${BuildConfig.API_URL.trimEnd('/')}/legal/feed") },
+        onClick = { openInBrowser(context, legalPage("feed")) },
         modifier = Modifier.padding(horizontal = 4.dp),
     ) { Text(stringResource(R.string.feed_activity_how)) }
     loadError?.let { failure -> SettingsError(errorMessage(failure)) { attempt++ } }

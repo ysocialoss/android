@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import cc.ysocial.shared.contract.SessionUser
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import androidx.compose.runtime.mutableIntStateOf
 
 /** Where sign-in stands. The UI shows one screen per state. */
 sealed interface AuthState {
@@ -67,6 +68,10 @@ class SessionController(
     )
         private set
 
+    /** Counts up whenever something about the account changed: see [reloadQuietly]. */
+    var reloads by mutableIntStateOf(0)
+        private set
+
     /** A sign-in step, onboarding or terms request is running. */
     var busy by mutableStateOf(false)
         private set
@@ -107,6 +112,7 @@ class SessionController(
      */
     fun reloadQuietly() {
         if (state !is AuthState.Active && state !is AuthState.Onboarding) return
+        reloads++
         scope.launch {
             try {
                 when (val session = authApi.sessionOnce()) {

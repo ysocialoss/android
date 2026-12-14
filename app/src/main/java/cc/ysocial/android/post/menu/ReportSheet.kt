@@ -244,7 +244,7 @@ private fun LegalGroundField(value: LegalCategory?, enabled: Boolean, onChange: 
 }
 
 /** A reason's name and what it covers. */
-private val ReportReason.text: Pair<Int, Int>
+internal val ReportReason.text: Pair<Int, Int>
     get() = when (this) {
         ReportReason.Spam -> R.string.report_spam to R.string.report_spam_hint
         ReportReason.Harassment -> R.string.report_harassment to R.string.report_harassment_hint
@@ -260,7 +260,7 @@ private val ReportReason.text: Pair<Int, Int>
     }
 
 @get:StringRes
-private val LegalCategory?.label: Int
+internal val LegalCategory?.label: Int
     get() = when (this) {
         null -> R.string.legal_not_sure
         LegalCategory.ChildSexualAbuse -> R.string.legal_child_sexual_abuse

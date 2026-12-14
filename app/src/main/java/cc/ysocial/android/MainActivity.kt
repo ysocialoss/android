@@ -92,7 +92,6 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.res.stringResource
 import cc.ysocial.android.account.AccountApis
-import cc.ysocial.android.account.SignedInBrowser
 import cc.ysocial.android.profile.edit.EditProfileOverlay
 import cc.ysocial.android.push.OpenTarget
 import cc.ysocial.android.push.PushController
@@ -134,6 +133,9 @@ import cc.ysocial.android.auth.InviteViewer
 import cc.ysocial.android.auth.WelcomeDialog
 import cc.ysocial.android.navigation.TopBanner
 import com.composables.icons.lucide.R as LucideR
+import cc.ysocial.android.moderation.ModerationOverlay
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 
 // Same scrims enableEdgeToEdge() uses by default for 3-button navigation.
 private val LightNavScrim = android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
@@ -356,6 +358,17 @@ private fun AuthGate(
     var editProfileOpen by rememberSaveable { mutableStateOf(false) }
     var blockedOpen by rememberSaveable { mutableStateOf(false) }
     var moderationOpen by rememberSaveable { mutableStateOf(false) }
+    // Told by the moderators since the viewer last looked. The session is read again with every decision.
+    var newNotices by remember(active?.user?.id) { mutableIntStateOf(0) }
+    LifecycleResumeEffect(active?.user?.id, session.reloads) {
+        val check = if (active == null) null else lifecycleScope.launch {
+            try {
+                newNotices = accountApis.moderation.notices().unseen
+            } catch (_: ApiError) {
+            }
+        }
+        onPauseOrDispose { check?.cancel() }
+    }
     var profileEdits by remember { mutableIntStateOf(0) }
     val profileChanged: () -> Unit = {
         profileEdits++
@@ -475,6 +488,16 @@ private fun AuthGate(
                                 body = stringResource(R.string.awaiting_approval_banner),
                                 action = stringResource(R.string.invite_enter),
                                 onAction = { enteringInvite = true },
+                            ),
+                        )
+                    }
+                    if (newNotices > 0) {
+                        add(
+                            TopBanner(
+                                icon = LucideR.drawable.lucide_ic_shield_alert,
+                                title = if (newNotices == 1) stringResource(R.string.moderation_banner_one) else stringResource(R.string.moderation_banner_many, newNotices),
+                                action = stringResource(R.string.moderation_view),
+                                onAction = { moderationOpen = true },
                             ),
                         )
                     }
@@ -655,15 +678,12 @@ private fun AuthGate(
             RelationsHost(relations)
         }
         if (statusOpen && dmAllowed) StatusSheet(presence) { statusOpen = false }
-        if (moderationOpen && active != null) {
-            SignedInBrowser(
-                url = "${BuildConfig.API_URL.trimEnd('/')}/moderation",
-                title = stringResource(R.string.moderation_notices),
-                token = accountApis.token,
-                onUrl = { false },
-                onClose = { moderationOpen = false },
-            )
-        }
+        ModerationOverlay(
+            visible = moderationOpen && active != null,
+            api = accountApis.moderation,
+            onSeen = { newNotices = 0 },
+            onClose = { moderationOpen = false },
+        )
         ChangelogOverlay(
             visible = changelogOpen,
             load = changelog::history,

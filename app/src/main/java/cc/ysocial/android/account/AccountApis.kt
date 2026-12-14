@@ -10,6 +10,7 @@ import cc.ysocial.shared.api.PaintsApi
 import cc.ysocial.shared.api.ProfilesApi
 import cc.ysocial.shared.api.VoiceChatsApi
 import io.ktor.client.HttpClient
+import cc.ysocial.shared.api.ModerationApi
 
 /** The API calls behind editing the profile and the account's settings. */
 class AccountApis(
@@ -26,4 +27,5 @@ class AccountApis(
     val feed = FeedApi(client)
     val notifications = NotificationSettingsApi(client)
     val voiceChats = VoiceChatsApi(client)
+    val moderation = ModerationApi(client)
 }
