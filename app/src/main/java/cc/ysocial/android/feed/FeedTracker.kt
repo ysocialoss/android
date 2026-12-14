@@ -27,7 +27,7 @@ import cc.ysocial.shared.api.FeedEvent
 import cc.ysocial.shared.api.FeedEventType
 import cc.ysocial.shared.api.FeedSurface
 import cc.ysocial.shared.network.ApiError
-import java.time.Instant
+import kotlin.time.Clock
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -78,7 +78,7 @@ class FeedTracker(private val api: () -> FeedApi, private val scope: CoroutineSc
     fun track(type: FeedEventType, postId: String?, value: Long? = null, detail: String? = null, context: FeedContext? = null) {
         if (!enabled) return
         val at = context ?: postId?.let(::contextOf) ?: FeedContext(FeedSurface.Other)
-        queue = (queue + FeedEvent(type, postId, at.surface, at.position, seq++, value?.coerceIn(0, 3_600_000), detail, Instant.now().toString()))
+        queue = (queue + FeedEvent(type, postId, at.surface, at.position, seq++, value?.coerceIn(0, 3_600_000), detail, Clock.System.now().toString()))
             .takeLast(QUEUE_LIMIT)
         if (queue.size >= FLUSH_SIZE) {
             flush()

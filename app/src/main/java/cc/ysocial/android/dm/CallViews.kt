@@ -99,7 +99,7 @@ private fun RingingAvatar(user: User, size: Dp, incoming: Boolean) {
                 )
             }
         }
-        UserAvatar(user.avatarUrl, Modifier.size(size).alpha(if (incoming) 1f else fade))
+        UserAvatar(user.avatarUrl, Modifier.size(size).alpha(if (incoming) 1f else fade), hat = false)
     }
 }
 
@@ -126,7 +126,7 @@ internal fun CallBanner(conversationId: String, title: String) {
                     Row(Modifier.widthIn(max = 120.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (!inCall) {
                             call.participants.take(3).forEach {
-                                if (call.ringingMe && it.id == call.caller?.id) RingingAvatar(it, 34.dp, incoming = true) else UserAvatar(it.avatarUrl, Modifier.size(34.dp))
+                                if (call.ringingMe && it.id == call.caller?.id) RingingAvatar(it, 34.dp, incoming = true) else UserAvatar(it.avatarUrl, Modifier.size(34.dp), hat = false)
                             }
                         }
                         ringing.forEach { RingingAvatar(it, 34.dp, incoming = false) }

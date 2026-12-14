@@ -73,6 +73,7 @@ import cc.ysocial.android.presence.StatusIndicator
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.min
+import cc.ysocial.android.celebrations.festiveHat
 
 // Styling from the web's mobile navigation: web/src/components/ui/floating-navigation.tsx and
 // web/src/components/layout/mobile-navigation.tsx. The bar is dark glass in both themes.
@@ -368,6 +369,7 @@ private fun NavAvatar(profile: NavProfile, label: String) {
     Box(
         modifier = Modifier
             .size(AvatarSize)
+            .festiveHat()
             .clip(shape)
             .background(AvatarFallback)
             .semantics(mergeDescendants = true) { contentDescription = label },

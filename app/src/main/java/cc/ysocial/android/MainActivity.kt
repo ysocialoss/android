@@ -146,6 +146,11 @@ import cc.ysocial.android.post.SavedPostsScreen
 import cc.ysocial.android.settings.NavigationSettingsOverlay
 import cc.ysocial.android.celebrations.LocalCelebrations
 import cc.ysocial.android.ui.components.LocalEveStarSince
+import cc.ysocial.android.advent.AdventController
+import cc.ysocial.android.advent.LocalAdvent
+import cc.ysocial.android.celebrations.LocalOwnPicture
+import cc.ysocial.shared.network.MediaUrl
+import cc.ysocial.android.celebrations.OwnPicture
 
 // Same scrims enableEdgeToEdge() uses by default for 3-button navigation.
 private val LightNavScrim = android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
@@ -181,6 +186,7 @@ class MainActivity : ComponentActivity() {
                     CompositionLocalProvider(
                         LocalPostMedia provides app.postMedia,
                         LocalCelebrations provides app.celebrations,
+                        LocalAdvent provides app.advent,
                         LocalEveStarSince provides app.celebrations.today.eveStarSince,
                     ) {
                         AuthGate(
@@ -205,6 +211,7 @@ class MainActivity : ComponentActivity() {
                             search = app.search,
                             recentSearches = app.recentSearches,
                             accountApis = app.accountApis,
+                            advent = app.advent,
                             push = app.push,
                             voiceChat = app.voiceChat,
                             presence = app.presence,
@@ -266,6 +273,7 @@ private fun AuthGate(
     search: SearchApi,
     recentSearches: RecentSearches,
     accountApis: AccountApis,
+    advent: AdventController,
     push: PushController,
     voiceChat: VoiceChatController,
     presence: PresenceController,
@@ -300,6 +308,7 @@ private fun AuthGate(
         if (viewerKnown) {
             dm.viewerChanged(dmUserId)
             presence.viewerChanged(dmUserId)
+            advent.viewerChanged(dmUserId)
         }
     }
     LaunchedEffect(account?.handle, dmUserId, viewerKnown) { if (viewerKnown) homeFeeds.viewerChanged(dmUserId) }
@@ -470,6 +479,7 @@ private fun AuthGate(
         LocalUriHandler provides remember(browser) { SiteLinks(browser, onOpenLink) },
         LocalNamePaintsDisabled provides (active?.user?.namePaintsDisabled == true),
         LocalPresence provides presence,
+        LocalOwnPicture provides active?.user?.let { OwnPicture(it.id, MediaUrl.resolve(BuildConfig.API_URL, it.avatarUrl)) },
         LocalCalls provides calls,
         LocalVoiceChat provides voiceChat,
         LocalNamePaintsStill provides (active?.user?.namePaintAnimationsDisabled == true),

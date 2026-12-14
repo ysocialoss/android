@@ -309,13 +309,12 @@ internal fun ProfilePictures(profile: Profile, enabled: Boolean, onPicture: () -
                 .align(Alignment.BottomStart)
                 .offset(x = 12.dp, y = 36.dp)
                 .size(72.dp)
-                .clip(RoundedCornerShape(30))
-                .background(MaterialTheme.colorScheme.background)
+                .background(MaterialTheme.colorScheme.background, RoundedCornerShape(30))
                 .clickable(enabled = enabled, role = Role.Button, onClick = onPicture)
                 .semantics { contentDescription = change }
                 .padding(4.dp),
         ) {
-            UserAvatar(url = profile.avatarUrl, modifier = Modifier.fillMaxSize())
+            UserAvatar(url = profile.avatarUrl, modifier = Modifier.fillMaxSize(), hat = false)
             Box(
                 Modifier.fillMaxSize().clip(RoundedCornerShape(30)).background(Color.Black.copy(alpha = 0.35f)),
                 contentAlignment = Alignment.Center,

@@ -64,6 +64,8 @@ import cc.ysocial.android.dm.CallsController
 import cc.ysocial.shared.dm.DmCallsApi
 import cc.ysocial.android.celebrations.CelebrationsController
 import cc.ysocial.shared.api.CelebrationsApi
+import cc.ysocial.android.advent.AdventController
+import cc.ysocial.shared.api.AdventApi
 
 /** Holds what lives as long as the process: the API client and the signed-in session. */
 class YsocialApp : Application(), SingletonImageLoader.Factory {
@@ -184,6 +186,10 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
     lateinit var celebrations: CelebrationsController
         private set
 
+    /** The viewer's Advent calendar. */
+    lateinit var advent: AdventController
+        private set
+
     override fun onCreate() {
         super.onCreate()
         val tokenStore = KeystoreTokenStore(this)
@@ -267,6 +273,7 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
         notifications = NotificationsController(NotificationsApi(httpClient), scope)
         presence = PresenceController(PresenceApi(httpClient), scope)
         celebrations = CelebrationsController(CelebrationsApi(httpClient), getSharedPreferences("celebrations", MODE_PRIVATE), scope)
+        advent = AdventController(AdventApi(httpClient), celebrations, scope)
         realtime = RealtimeController(
             liveFeed = LiveFeed(httpClient),
             dmSocket = DmSocket(httpClient, BuildConfig.API_URL),

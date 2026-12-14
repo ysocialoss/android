@@ -45,13 +45,15 @@ import cc.ysocial.shared.contract.ProfileBadge
 import cc.ysocial.shared.network.MediaUrl
 import coil3.compose.AsyncImage
 import java.text.NumberFormat
+import cc.ysocial.shared.contract.AdventCosmetic
+import cc.ysocial.shared.contract.AdventDay
 
 /** A badge as it's shown: [model] is its picture, [tinted] for plain icons in the text's colour. */
 internal data class ShownBadge(val label: String, val description: String, val model: String, val tinted: Boolean = false, val count: String? = null)
 
 /** The rare ones first, then how much they contributed, then the rest. */
 @Composable
-internal fun shownBadges(profile: Profile): List<ShownBadge> {
+internal fun shownBadges(profile: Profile, cosmetics: List<AdventCosmetic> = profile.cosmetics): List<ShownBadge> {
     val contributions = profile.github?.contributionCount ?: 0
     val contributor = if (contributions > 0) {
         val count = NumberFormat.getIntegerInstance().format(contributions)
@@ -64,9 +66,11 @@ internal fun shownBadges(profile: Profile): List<ShownBadge> {
     } else {
         null
     }
-    return remember(profile.badges, contributor) {
+    val years = cosmetics.filter { it.day == AdventDay.BADGE }.map { it.year }.sorted()
+    val christmas = if (years.isEmpty()) null else ShownBadge(stringResource(R.string.badge_christmas, years.joinToString(", ")), "", badgeAsset("christmas"))
+    return remember(profile.badges, contributor, christmas) {
         val (rare, others) = profile.badges.partition { it.rare }
-        rare.map { it.shown() } + listOfNotNull(contributor) + others.map { it.shown() }
+        rare.map { it.shown() } + listOfNotNull(contributor) + others.map { it.shown() } + listOfNotNull(christmas)
     }
 }
 

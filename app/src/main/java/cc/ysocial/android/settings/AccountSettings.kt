@@ -129,10 +129,9 @@ private fun ProfileCard(account: SignedInAccount, profile: Profile?, onEdit: () 
                     .align(Alignment.BottomStart)
                     .offset(x = 12.dp, y = 36.dp)
                     .size(72.dp)
-                    .clip(RoundedCornerShape(30))
-                    .background(colors.background)
+                    .background(colors.background, RoundedCornerShape(30))
                     .padding(4.dp),
-            ) { UserAvatar(url = profile?.avatarUrl ?: account.avatarUrl, modifier = Modifier.fillMaxSize()) }
+            ) { UserAvatar(url = profile?.avatarUrl ?: account.avatarUrl, modifier = Modifier.fillMaxSize(), hat = true) }
         }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
             Column(Modifier.weight(1f)) {

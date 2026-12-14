@@ -118,7 +118,7 @@ private fun TrackedCard(
             val authorTap = rememberAuthorTap(post.author)
             val toProfile = if (authorTap != null) Modifier.clickable(onClick = authorTap::tap) else Modifier
             Box {
-                UserAvatar(url = post.author.avatarUrl, modifier = Modifier.size(AvatarSize).then(toProfile))
+                UserAvatar(url = post.author.avatarUrl, modifier = Modifier.size(AvatarSize).then(toProfile), userId = post.author.id)
                 if (authorTap != null) AuthorMenu(authorTap)
             }
             Column(modifier = Modifier.weight(1f)) {

@@ -11,8 +11,7 @@ import androidx.core.content.edit
 import cc.ysocial.shared.api.CelebrationsApi
 import cc.ysocial.shared.contract.Celebrations
 import cc.ysocial.shared.network.ApiError
-import java.time.Instant
-import java.time.format.DateTimeParseException
+import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -59,9 +58,9 @@ class CelebrationsController(
         }
 
     /** The server's time now; the phone's while it isn't known. */
-    fun now(): Instant {
-        val (server, uptime) = clock ?: return Instant.now()
-        return Instant.ofEpochMilli(server + SystemClock.elapsedRealtime() - uptime)
+    fun nowMillis(): Long {
+        val (server, uptime) = clock ?: return System.currentTimeMillis()
+        return server + SystemClock.elapsedRealtime() - uptime
     }
 
     fun choose(next: BrandingChoice) {
@@ -98,12 +97,7 @@ class CelebrationsController(
         } catch (_: ApiError) {
             return
         }
-        next.now?.let { now ->
-            try {
-                clock = Instant.parse(now).toEpochMilli() to SystemClock.elapsedRealtime()
-            } catch (_: DateTimeParseException) {
-            }
-        }
+        next.now?.let(Instant::parseOrNull)?.let { clock = it.toEpochMilliseconds() to SystemClock.elapsedRealtime() }
         // The time alone doesn't change what's shown.
         today = next.copy(now = null)
     }

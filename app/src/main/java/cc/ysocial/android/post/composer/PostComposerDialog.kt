@@ -212,7 +212,7 @@ fun PostComposerDialog(
                         return@Column
                     }
                     Row {
-                        UserAvatar(url = avatarUrl, modifier = Modifier.padding(top = 4.dp).size(40.dp))
+                        UserAvatar(url = avatarUrl, modifier = Modifier.padding(top = 4.dp).size(40.dp), hat = true)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             ComposerTextField(

@@ -292,7 +292,7 @@ private fun SpeakerAvatar(person: VoiceChatPerson, size: Dp) {
             .border(2.dp, ring, shape)
             .padding(3.dp)
             .alpha(if (person.deafened) 0.6f else 1f),
-    ) { UserAvatar(url = person.avatarUrl, modifier = Modifier.fillMaxSize()) }
+    ) { UserAvatar(url = person.avatarUrl, modifier = Modifier.fillMaxSize(), hat = false) }
 }
 
 /** Everyone in the chat; a tap on someone shows what can be done about them. */

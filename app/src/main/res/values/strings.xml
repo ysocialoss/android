@@ -1407,4 +1407,11 @@
     <string name="branding_anniversary">ysocial turns one month</string>
     <string name="branding_anniversary_when">December 17</string>
     <string name="branding_anniversary_message">It\'s ysocial\'s 1 month anniversary!</string>
+    <string name="badge_christmas">Christmas %1$s</string>
+    <string name="profile_effects">Profile effects</string>
+    <string name="advent_show_star">Show your %1$s</string>
+    <string name="advent_show_star_until">Next to your name until February 1, %1$d</string>
+    <string name="advent_show_badge">Show your Christmas badge</string>
+    <string name="advent_show_frame">Show your Christmas frame</string>
+    <string name="advent_show_snow">Let it snow on your profile</string>
 </resources>

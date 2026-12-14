@@ -73,6 +73,12 @@ import cc.ysocial.shared.contract.Profile
 import cc.ysocial.shared.network.MediaUrl
 import androidx.compose.runtime.mutableStateOf
 import cc.ysocial.android.post.LocalOpenProfile
+import cc.ysocial.android.advent.LocalAdvent
+import cc.ysocial.android.advent.BannerFrame
+import cc.ysocial.android.advent.BannerFrameMargin
+import cc.ysocial.android.advent.BannerFrameTop
+import cc.ysocial.android.advent.ProfileSnow
+import cc.ysocial.shared.contract.AdventDay
 
 @Composable
 fun ProfileScreen(
@@ -174,6 +180,8 @@ fun ProfileScreen(
                     }
                 }
             }
+            val cosmetics = LocalAdvent.current?.cosmetics(details?.id, details?.cosmetics.orEmpty()) ?: details?.cosmetics.orEmpty()
+            Box {
             Column(modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
                 if (onBack != null) {
                     // Lines the arrow's edge up with the banner's 16dp margin, like the actions below.
@@ -223,19 +231,25 @@ fun ProfileScreen(
                 Column(modifier = Modifier.padding(horizontal = 16.dp)) {
                     // Same proportions as the web profile: 3:1 banner, 64dp avatar hanging 32dp below it
                     // with a 4dp ring in the page colour, and 48dp between the banner and the name.
-                    Box(modifier = Modifier.padding(bottom = 48.dp)) {
+                    val framed = cosmetics.any { it.day == AdventDay.FRAME }
+                    Box(
+                        modifier = Modifier
+                            .padding(bottom = 48.dp)
+                            .then(if (framed) Modifier.padding(horizontal = BannerFrameMargin).padding(top = BannerFrameTop) else Modifier),
+                    ) {
                         ProfileBanner(modifier = Modifier.fillMaxWidth(), url = bannerUrl, crop = bannerCrop)
+                        if (framed) BannerFrame(Modifier.fillMaxWidth())
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomStart)
                                 .offset(x = 12.dp, y = 36.dp)
                                 .size(72.dp)
-                                .clip(RoundedCornerShape(30))
-                                .background(MaterialTheme.colorScheme.background)
+                                .background(MaterialTheme.colorScheme.background, RoundedCornerShape(30))
                                 .padding(4.dp),
                         ) {
                             UserAvatar(
                                 url = avatarUrl,
+                                hat = true,
                                 modifier = Modifier.fillMaxSize().then(
                                     if (picture == null) Modifier
                                     else Modifier.clickable(onClickLabel = stringResource(R.string.profile_picture_open)) { pictureOpen = true },
@@ -258,7 +272,7 @@ fun ProfileScreen(
                         PaintedName(
                             name = displayName,
                             paint = paint?.definition,
-                            star = eveStar,
+                            star = LocalAdvent.current?.star(details?.id, eveStar) ?: eveStar.takeIf { LocalAdvent.current == null },
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f, fill = false),
@@ -291,7 +305,7 @@ fun ProfileScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    val badges = if (details != null) shownBadges(details) else emptyList()
+                    val badges = if (details != null) shownBadges(details, cosmetics) else emptyList()
                     if (onBack == null || badges.isNotEmpty()) {
                         Row(
                             modifier = Modifier.padding(top = 10.dp),
@@ -331,6 +345,8 @@ fun ProfileScreen(
                         JoinedLabel(joined = joined)
                     }
                 }
+            }
+            if (cosmetics.any { it.day == AdventDay.SNOW }) ProfileSnow()
             }
         }
         item(key = "tabs") {
