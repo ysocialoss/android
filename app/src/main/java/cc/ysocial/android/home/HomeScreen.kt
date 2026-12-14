@@ -46,6 +46,7 @@ import cc.ysocial.android.post.menu.WhyShown
 import cc.ysocial.android.ui.components.ProfileDivider
 import cc.ysocial.android.ui.theme.YsocialTheme
 import com.composables.icons.lucide.R as LucideR
+import androidx.compose.ui.semantics.contentDescription
 
 // The web's mobile header is 4rem tall (min-h-16); compact, it shrinks like the nav (80%).
 private val HeaderHeight = 64.dp

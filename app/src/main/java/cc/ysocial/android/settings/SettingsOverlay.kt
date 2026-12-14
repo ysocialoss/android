@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.ColumnScope
 
 /**
  * Settings and its section pages, layered over the app. Each page slides in from the right and
@@ -32,6 +33,7 @@ fun SettingsOverlay(
     onClose: () -> Unit,
     appearance: AppearanceSettings,
     onSignOut: (() -> Unit)? = null,
+    sectionContent: @Composable ColumnScope.(SettingsSection) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     var section by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
@@ -97,6 +99,7 @@ fun SettingsOverlay(
             appearance = appearance,
             onBack = { section = null },
             modifier = Modifier.predictiveBack(sectionBack),
+            content = sectionContent,
         )
     }
 }

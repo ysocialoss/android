@@ -120,13 +120,7 @@ internal fun VoiceChatFields(
         if (chat.audience == VoiceChatAudience.People) {
             Invitees(controller, chat, viewerId)
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-                stringResource(R.string.voice_chat_browser),
-                style = MaterialTheme.typography.bodySmall,
-                color = muted,
-                modifier = Modifier.weight(1f),
-            )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Button(onClick = onOpen, enabled = controller.canPublish) { Text(stringResource(R.string.voice_chat_open)) }
         }
     }

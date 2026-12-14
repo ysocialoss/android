@@ -35,13 +35,16 @@ fun AccountProfileScreen(
     onSettingsClick: () -> Unit,
     onChangelogClick: () -> Unit = {},
     onSavedPostsClick: () -> Unit = {},
+    onEditProfileClick: () -> Unit = {},
+    /** Changes when the profile was edited, to load it again. */
+    edits: Int = 0,
     cache: MutableMap<String, ProfilePage> = remember { HashMap() },
 ) {
     var attempt by remember { mutableIntStateOf(0) }
     var page by remember(account.handle) { mutableStateOf(cache[account.handle]) }
     var error by remember(account.handle) { mutableStateOf<ApiError?>(null) }
     val menu = LocalPostMenu.current
-    LaunchedEffect(account.handle, attempt) {
+    LaunchedEffect(account.handle, attempt, edits) {
         error = null
         try {
             val since = System.nanoTime()
@@ -81,6 +84,7 @@ fun AccountProfileScreen(
     val failed = error?.takeIf { loaded == null }
     ProfileScreen(
         displayName = profile?.displayName ?: account.displayName,
+        paint = profile?.paint,
         handle = profile?.handle ?: account.handle,
         avatarUrl = profile?.avatarUrl ?: account.avatarUrl,
         bannerUrl = profile?.bannerUrl,
@@ -97,6 +101,7 @@ fun AccountProfileScreen(
         onSettingsClick = onSettingsClick,
         onChangelogClick = onChangelogClick,
         onSavedPostsClick = onSavedPostsClick,
+        onEditProfileClick = onEditProfileClick,
         loading = loaded == null && error == null,
         errorMessage = failed?.let { "${stringResource(R.string.profile_load_failed)} (${it.traceCode})" },
         onRetry = { attempt++ },

@@ -1,58 +1,52 @@
 package cc.ysocial.android.settings
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import cc.ysocial.android.R
-import cc.ysocial.android.post.LocalPostInteractions
-import cc.ysocial.android.relations.LocalRelations
-import cc.ysocial.android.ui.theme.YsocialTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.ui.text.style.TextAlign
 
-/** One section's page. Appearance and, signed in, the blocked accounts are built so far; the rest say so. */
+/** One section's page. Appearance is the same for everyone; [content] shows the others, about the account. */
 @Composable
 fun SettingsSectionScreen(
     section: SettingsSection,
     appearance: AppearanceSettings,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.(SettingsSection) -> Unit = {},
 ) {
     SettingsPage(title = stringResource(section.title), onBack = onBack, modifier = modifier) {
-        val relations = LocalRelations.current
-        val canBlock = LocalPostInteractions.current?.canReply == true
-        when {
-            section == SettingsSection.Appearance -> AppearanceSettingsContent(appearance)
-            section == SettingsSection.Privacy && relations != null && canBlock -> BlockedAccounts(relations)
-            else -> Box(
-                modifier = Modifier.fillMaxSize().padding(16.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.not_implemented),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        if (section == SettingsSection.Appearance) {
+            AppearanceSettingsContent(appearance)
+        } else {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()) { content(section) }
         }
     }
 }
 
-@Preview(name = "Section placeholder", showBackground = true)
+/** Why a section is empty: not signed in, or not approved yet. */
 @Composable
-fun SettingsPlaceholderPreview() {
-    YsocialTheme {
-        SettingsSectionScreen(
-            section = SettingsSection.Account,
-            appearance = remember { AppearanceSettings.inMemory() },
-            onBack = {},
-        )
+internal fun SettingsClosed(text: String, onSignIn: (() -> Unit)? = null) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        if (onSignIn != null) Button(onClick = onSignIn) { Text(stringResource(R.string.sign_in)) }
     }
 }

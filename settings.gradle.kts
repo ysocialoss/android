@@ -19,6 +19,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // LiveKit's audio routing (voice chats) is only published here.
+        maven("https://jitpack.io") { content { includeGroup("com.github.davidliu") } }
     }
 }
 

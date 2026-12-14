@@ -75,20 +75,42 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.geometry.center
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.semantics.role
 
 /**
  * The web's "Crop image": pick a shape, then drag and pinch the image under it, or drag the corners
  * with "Free"; turn and mirror it. [load] gets the image, or null when it can't be opened, and
  * [onSave] the part that was kept.
+ *
+ * With [ratio] the shape is fixed. With [onSaveRegion] the image itself isn't cut: that gets the part
+ * to keep, as fractions of the image, and turning isn't offered. The dialog stays open until the
+ * caller closes it: [uploading] while the result is being sent, [error] when that failed.
  */
 @Composable
-internal fun ImageCropDialog(load: suspend () -> Bitmap?, onSave: (Bitmap) -> Unit, onDismiss: () -> Unit) {
+internal fun ImageCropDialog(
+    load: suspend () -> Bitmap?,
+    onSave: (Bitmap) -> Unit,
+    onDismiss: () -> Unit,
+    title: String = stringResource(R.string.crop_image),
+    ratio: Float? = null,
+    saveLabel: String = stringResource(R.string.crop_save),
+    onSaveRegion: ((Rect) -> Unit)? = null,
+    uploading: Boolean = false,
+    error: String? = null,
+) {
     val scope = rememberCoroutineScope()
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var failed by remember { mutableStateOf(false) }
     var cropFailed by remember { mutableStateOf(false) }
     // Turning, mirroring or saving.
-    var busy by remember { mutableStateOf(false) }
+    var working by remember { mutableStateOf(false) }
+    val busy = working || uploading
     var saving by remember { mutableStateOf(false) }
     var aspect by remember { mutableStateOf(CropAspect.Original) }
     var view by remember { mutableStateOf(Size.Zero) }
@@ -103,7 +125,7 @@ internal fun ImageCropDialog(load: suspend () -> Bitmap?, onSave: (Bitmap) -> Un
         if (view.minDimension <= 0f) return@LaunchedEffect
         val now = crop
         crop = when {
-            now == null -> CropFrame.start(Size(image.width.toFloat(), image.height.toFloat()), view, aspect.ratioFor(image))
+            now == null -> CropFrame.start(Size(image.width.toFloat(), image.height.toFloat()), view, ratio ?: aspect.ratioFor(image))
             now.view != view -> now.resized(view)
             else -> now
         }
@@ -119,7 +141,7 @@ internal fun ImageCropDialog(load: suspend () -> Bitmap?, onSave: (Bitmap) -> Un
     fun change(matrix: Matrix, then: (CropFrame, Bitmap) -> CropFrame) {
         val image = bitmap ?: return
         if (busy) return
-        busy = true
+        working = true
         scope.launch {
             try {
                 val next = withContext(Dispatchers.Default) { Bitmap.createBitmap(image, 0, 0, image.width, image.height, matrix, true) }
@@ -128,14 +150,13 @@ internal fun ImageCropDialog(load: suspend () -> Bitmap?, onSave: (Bitmap) -> Un
             } catch (_: OutOfMemoryError) {
                 cropFailed = true
             } finally {
-                busy = false
+                working = false
             }
         }
     }
 
     fun turnLeft() = change(Matrix().apply { postRotate(-90f) }) { now, next ->
-        val ratio = if (aspect == CropAspect.Free) now.frame.height / now.frame.width else aspect.ratioFor(next)
-        now.turnedLeft(ratio)
+        now.turnedLeft(ratio ?: if (aspect == CropAspect.Free) now.frame.height / now.frame.width else aspect.ratioFor(next))
     }
 
     fun flip() = change(Matrix().apply { postScale(-1f, 1f) }) { now, _ -> now.flipped() }
@@ -144,7 +165,12 @@ internal fun ImageCropDialog(load: suspend () -> Bitmap?, onSave: (Bitmap) -> Un
         val image = bitmap ?: return
         val region = crop?.region ?: return
         if (busy) return
-        busy = true
+        if (onSaveRegion != null) {
+            return onSaveRegion(
+                Rect(region.left / image.width, region.top / image.height, region.right / image.width, region.bottom / image.height),
+            )
+        }
+        working = true
         saving = true
         cropFailed = false
         scope.launch {
@@ -155,19 +181,19 @@ internal fun ImageCropDialog(load: suspend () -> Bitmap?, onSave: (Bitmap) -> Un
             } catch (_: Throwable) {
                 null
             }
-            busy = false
+            working = false
             saving = false
             if (result == null) cropFailed = true else onSave(result)
         }
     }
 
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!uploading) onDismiss() },
         properties = DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.crop_image), style = MaterialTheme.typography.titleMedium)
+                Text(title, style = MaterialTheme.typography.titleMedium)
                 val image = bitmap
                 Box(
                     Modifier
@@ -191,15 +217,19 @@ internal fun ImageCropDialog(load: suspend () -> Bitmap?, onSave: (Bitmap) -> Un
                         CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.dp)
                     }
                 }
-                if (failed || cropFailed) {
+                if (failed || cropFailed || error != null) {
                     Text(
-                        stringResource(if (failed) R.string.crop_open_failed else R.string.crop_failed),
+                        when {
+                            ratio == null -> stringResource(if (failed) R.string.crop_open_failed else R.string.crop_failed)
+                            failed || cropFailed -> stringResource(R.string.picture_open_failed)
+                            else -> error.orEmpty()
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Row(
+                if (onSaveRegion == null) Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (ratio != null) Spacer(Modifier.weight(1f)) else Row(
                         Modifier.weight(1f).horizontalScroll(rememberScrollState()).selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
@@ -226,10 +256,16 @@ internal fun ImageCropDialog(load: suspend () -> Bitmap?, onSave: (Bitmap) -> Un
                     )
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = onDismiss, enabled = !saving) { Text(stringResource(R.string.cancel)) }
+                    TextButton(onClick = onDismiss, enabled = !saving && !uploading) { Text(stringResource(R.string.cancel)) }
                     Button(onClick = ::save, enabled = crop != null && !busy) {
                         Icon(painterResource(LucideR.drawable.lucide_ic_check), null, Modifier.padding(end = 6.dp).size(16.dp))
-                        Text(stringResource(if (saving) R.string.cropping else R.string.crop_save))
+                        Text(
+                            when {
+                                uploading -> stringResource(R.string.picture_saving)
+                                saving -> stringResource(R.string.cropping)
+                                else -> saveLabel
+                            },
+                        )
                     }
                 }
             }

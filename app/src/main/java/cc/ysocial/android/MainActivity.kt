@@ -67,7 +67,6 @@ import cc.ysocial.android.share.openInBrowser
 import cc.ysocial.android.post.LocalPostTranslations
 import cc.ysocial.android.post.PostTranslations
 import cc.ysocial.shared.api.SuggestionsApi
-import cc.ysocial.shared.share.ShareLinks
 import cc.ysocial.android.post.composer.PostComposerDialog
 import cc.ysocial.android.post.composer.PostComposers
 import cc.ysocial.android.post.ApprovalPromptDialog
@@ -90,12 +89,35 @@ import cc.ysocial.android.changelog.ChangelogController
 import cc.ysocial.android.changelog.ChangelogOverlay
 import cc.ysocial.android.changelog.WhatsNewSheet
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.res.stringResource
+import cc.ysocial.android.account.AccountApis
+import cc.ysocial.android.account.SignedInBrowser
+import cc.ysocial.android.profile.edit.EditProfileOverlay
+import cc.ysocial.android.push.OpenTarget
+import cc.ysocial.android.push.PushController
+import cc.ysocial.android.push.PushNotification
+import cc.ysocial.android.R
+import cc.ysocial.android.search.RecentSearches
+import cc.ysocial.android.search.SearchOverlay
+import cc.ysocial.android.settings.AccountSection
+import cc.ysocial.android.settings.BlockedAccountsOverlay
+import cc.ysocial.android.settings.ConnectionsSettings
+import cc.ysocial.android.ui.components.LocalNamePaintsDisabled
+import cc.ysocial.android.voicechat.LocalVoiceChat
+import cc.ysocial.android.voicechat.VoiceChatController
+import cc.ysocial.android.voicechat.VoiceChatHost
+import cc.ysocial.android.voicechat.VoiceChatTarget
+import cc.ysocial.shared.api.SearchApi
 
 // Same scrims enableEdgeToEdge() uses by default for 3-button navigation.
 private val LightNavScrim = android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
 private val DarkNavScrim = android.graphics.Color.argb(0x80, 0x1b, 0x1b, 0x1b)
 
 class MainActivity : ComponentActivity() {
+    /** What a tapped notification leads to, until it's shown. */
+    private var opening by mutableStateOf<OpenTarget?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val appearance = AppearanceSettings(applicationContext)
@@ -136,6 +158,13 @@ class MainActivity : ComponentActivity() {
                             changelog = app.changelog,
                             translations = app.translations,
                             suggestions = app.suggestions,
+                            search = app.search,
+                            recentSearches = app.recentSearches,
+                            accountApis = app.accountApis,
+                            push = app.push,
+                            voiceChat = app.voiceChat,
+                            opening = opening,
+                            onOpened = { opening = null },
                         )
                     }
                 }
@@ -150,6 +179,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleRedirect(intent: Intent?) {
+        if (intent?.action == PushNotification.ACTION_OPEN) {
+            opening = intent.getStringExtra(PushNotification.EXTRA_PATH)?.let(OpenTarget::of)
+            return
+        }
         val uri = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data ?: return
         (application as YsocialApp).session.handleRedirect(uri)
     }
@@ -178,6 +211,13 @@ private fun AuthGate(
     changelog: ChangelogController,
     translations: PostTranslations,
     suggestions: SuggestionsApi,
+    search: SearchApi,
+    recentSearches: RecentSearches,
+    accountApis: AccountApis,
+    push: PushController,
+    voiceChat: VoiceChatController,
+    opening: OpenTarget?,
+    onOpened: () -> Unit,
 ) {
     val context = LocalContext.current
     val state = session.state
@@ -213,6 +253,11 @@ private fun AuthGate(
         !dmAllowed -> MessagesAccess.Waitlisted
         else -> MessagesAccess.Allowed
     }
+    LaunchedEffect(dmUserId, state is AuthState.SignedOut) {
+        if (dmUserId != null) push.onSignedIn() else if (state is AuthState.SignedOut) push.onSignedOut()
+    }
+    // Signed out, or not allowed to talk anymore.
+    LaunchedEffect(dmAllowed, viewerKnown) { if (viewerKnown && !dmAllowed && voiceChat.session != null) voiceChat.leave() }
     // Failed likes and reposts are undone in place; say why in a toast.
     var actionError by remember { mutableStateOf<ApiError?>(null) }
     DisposableEffect(interactions) {
@@ -263,6 +308,36 @@ private fun AuthGate(
     var changelogOpen by rememberSaveable { mutableStateOf(false) }
     // Saved posts, from the profile's bookmark button.
     var savedOpen by rememberSaveable { mutableStateOf(false) }
+    // Search, from the home header.
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    // Editing the own profile, from the profile and the settings.
+    var editProfileOpen by rememberSaveable { mutableStateOf(false) }
+    var blockedOpen by rememberSaveable { mutableStateOf(false) }
+    var moderationOpen by rememberSaveable { mutableStateOf(false) }
+    var profileEdits by remember { mutableIntStateOf(0) }
+    val profileChanged: () -> Unit = {
+        profileEdits++
+        session.reloadQuietly()
+        homeFeed.mergeHead()
+    }
+    // From a tapped notification. Conversations open once this phone's keys are read.
+    val dmIsReady = dm.ready != null
+    LaunchedEffect(opening, active != null, dmIsReady) {
+        when {
+            opening == null || active == null -> return@LaunchedEffect
+            opening is OpenTarget.Post -> openPost(opening.id)
+            opening is OpenTarget.Profile -> openProfile(opening.handle)
+            opening is OpenTarget.Messages -> {
+                if (!dmIsReady) return@LaunchedEffect
+                // Nothing over the chat.
+                postStack.clear()
+                searchOpen = false
+                savedOpen = false
+                opening.conversationId?.let(dm::open)
+            }
+        }
+        onOpened()
+    }
     // "What's new" waits until nothing else asks for the screen: not while signing in, onboarding
     // or accepting new terms. Checked again on every return to the app, e.g. if it was offline.
     val readyForWhatsNew = state is AuthState.SignedOut || (state is AuthState.Active && state.session.termsCurrent != false)
@@ -272,6 +347,7 @@ private fun AuthGate(
     }
     // Bumped after posting, so the main screen shows Home, where the post appears.
     var showHome by remember { mutableStateOf(0) }
+    VoiceChatHost(voiceChat, viewerId = active?.user?.id, onOpenProfile = openProfile) {
     Box(modifier = Modifier.fillMaxSize()) {
         CompositionLocalProvider(
             LocalPostInteractions provides interactions,
@@ -284,6 +360,8 @@ private fun AuthGate(
             LocalPostMenu provides postMenu,
             LocalRelations provides relations,
             LocalPostTranslations provides translations,
+            LocalVoiceChat provides voiceChat,
+            LocalNamePaintsDisabled provides (active?.user?.namePaintsDisabled == true),
         ) {
             MainScreen(
                 appearance = appearance,
@@ -291,8 +369,18 @@ private fun AuthGate(
                 awaitingApproval = active != null && active.pendingApproval && active.ban == null,
                 onNewPostClick = { if (interactions.canReply) newPostOpen = true else interactions.promptForAccess() },
                 showHome = showHome,
-                homeContent = { compact ->
-                    HomeFeedScreen(controller = homeFeed, compact = compact, outgoing = interactions.outgoingPosts)
+                onMenuItem = { item ->
+                    val url = item.url(BuildConfig.API_URL)
+                    if (url != null) openInBrowser(context, url) else changelogOpen = true
+                },
+                homeContent = { compact, onMenuClick ->
+                    HomeFeedScreen(
+                        controller = homeFeed,
+                        compact = compact,
+                        outgoing = interactions.outgoingPosts,
+                        onMenuClick = onMenuClick,
+                        onSearchClick = { searchOpen = true },
+                    )
                 },
                 messagesContent = {
                     MessagesScreen(controller = dm, access = messagesAccess, onSignIn = { session.signIn(context) })
@@ -303,7 +391,7 @@ private fun AuthGate(
                         signedIn = notificationsUserId != null,
                         // Not while something covers the tabs: what's under it isn't being read.
                         active = onTab && postStack.isEmpty() && dm.openConversationId == null && !dm.settingsOpen &&
-                            !savedOpen && !changelogOpen && !newPostOpen && composers.quote == null,
+                            !savedOpen && !searchOpen && !editProfileOpen && !blockedOpen && !changelogOpen && !newPostOpen && composers.quote == null,
                         canMarkRead = dmAllowed,
                         onSignIn = { session.signIn(context) },
                     )
@@ -312,6 +400,27 @@ private fun AuthGate(
                 unreadMessages = dm.unreadCount,
                 unreadActivity = notifications.unreadCount,
                 onSignOut = if (active != null) session::signOut else null,
+                settingsContent = { section ->
+                    AccountSection(
+                        section = section,
+                        account = account,
+                        approved = dmAllowed,
+                        apis = accountApis,
+                        cached = account?.let { profileCache[it.handle]?.profile },
+                        edits = profileEdits,
+                        dm = dm,
+                        push = push,
+                        onSignIn = { session.signIn(context) },
+                        onEditProfile = { editProfileOpen = true },
+                        onProfileChanged = profileChanged,
+                        onBlockedAccounts = { blockedOpen = true },
+                        onModeration = { moderationOpen = true },
+                        onDeleted = {
+                            recentSearches.clear()
+                            session.signOut()
+                        },
+                    )
+                },
                 profileContent = { openSettings ->
                     if (account != null) {
                         AccountProfileScreen(
@@ -320,6 +429,8 @@ private fun AuthGate(
                             onSettingsClick = openSettings,
                             onChangelogClick = { changelogOpen = true },
                             onSavedPostsClick = { if (interactions.canReply) savedOpen = true else interactions.promptForAccess() },
+                            onEditProfileClick = { editProfileOpen = true },
+                            edits = profileEdits,
                             cache = profileCache,
                         )
                     } else {
@@ -344,6 +455,8 @@ private fun AuthGate(
             LocalPostMenu provides postMenu,
             LocalRelations provides relations,
             LocalPostTranslations provides translations,
+            LocalVoiceChat provides voiceChat,
+            LocalNamePaintsDisabled provides (active?.user?.namePaintsDisabled == true),
         ) {
             // An open chat covers the tabs; posts and profiles opened from it go on top.
             val dmSession = dm.session
@@ -364,6 +477,19 @@ private fun AuthGate(
             }
             // Posts and profiles opened from the saved posts go on top of them.
             SavedPostsOverlay(visible = savedOpen && active != null, api = posts, onClose = { savedOpen = false })
+            BlockedAccountsOverlay(visible = blockedOpen && dmAllowed, relations = relations, onClose = { blockedOpen = false })
+            if (account != null) {
+                EditProfileOverlay(
+                    visible = editProfileOpen,
+                    apis = accountApis,
+                    handle = account.handle,
+                    cached = profileCache[account.handle]?.profile,
+                    connections = if (dmAllowed) ({ ConnectionsSettings(accountApis, onChanged = profileChanged) }) else null,
+                    onChanged = profileChanged,
+                    onClose = { editProfileOpen = false },
+                )
+            }
+            SearchOverlay(visible = searchOpen, api = search, recent = recentSearches, onClose = { searchOpen = false })
             // Keyed by position, so each stacked view keeps its own scroll and loaded thread.
             postStack.forEachIndexed { index, entry ->
                 key(index, entry) {
@@ -401,6 +527,15 @@ private fun AuthGate(
             }
             PostMenuHost(postMenu, avatarUrl = account?.avatarUrl)
             RelationsHost(relations)
+        }
+        if (moderationOpen && active != null) {
+            SignedInBrowser(
+                url = "${BuildConfig.API_URL.trimEnd('/')}/moderation",
+                title = stringResource(R.string.moderation_notices),
+                token = accountApis.token,
+                onUrl = { false },
+                onClose = { moderationOpen = false },
+            )
         }
         ChangelogOverlay(
             visible = changelogOpen,
@@ -440,8 +575,8 @@ private fun AuthGate(
                         outgoing,
                         onSent = { post ->
                             homeFeed.addOwnPost(post)
-                            // Talking isn't in the app yet, and the server ends a chat nobody joins.
-                            if (post.attachments.voiceChat != null) openInBrowser(context, ShareLinks.post(BuildConfig.API_URL, post.id))
+                            // The server ends a chat nobody joins.
+                            post.attachments.voiceChat?.let { voiceChat.request(VoiceChatTarget(post.id, post.text, it.hostId)) }
                             outgoing.draftId?.let(newPost::draftPosted)
                         },
                         onFailed = { failed ->
@@ -521,5 +656,6 @@ private fun AuthGate(
             whatsNew = changelog.whatsNew?.takeIf { readyForWhatsNew },
             onConfirm = changelog::confirm,
         )
+    }
     }
 }

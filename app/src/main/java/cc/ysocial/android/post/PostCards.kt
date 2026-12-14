@@ -1,6 +1,5 @@
 package cc.ysocial.android.post
 
-import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -42,7 +41,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -68,6 +66,10 @@ import kotlin.math.roundToInt
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 import cc.ysocial.shared.contract.Post as ApiPost
+import androidx.compose.ui.semantics.role
+import cc.ysocial.android.voicechat.LocalVoiceChat
+import cc.ysocial.android.voicechat.VoiceChatStatus
+import cc.ysocial.android.voicechat.VoiceChatTarget
 
 private val SmallText @Composable get() = MaterialTheme.typography.bodySmall
 private val Muted @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
@@ -239,10 +241,12 @@ private fun QuoteNote(icon: Int, text: String) {
  */
 @OptIn(ExperimentalTime::class)
 @Composable
-internal fun VoiceChatCard(chat: PostVoiceChat, modifier: Modifier = Modifier) {
-    val ended = !chat.isLive
-    val context = LocalContext.current
-    val joinLater = stringResource(R.string.post_voice_chat_join_later)
+internal fun VoiceChatCard(chat: PostVoiceChat, modifier: Modifier = Modifier, target: VoiceChatTarget? = null) {
+    val voiceChat = LocalVoiceChat.current
+    val interactions = LocalPostInteractions.current
+    val session = voiceChat?.session?.takeIf { it.target.postId == target?.postId }
+    val joined = session?.status?.active == true
+    val ended = !chat.isLive || session?.status == VoiceChatStatus.Ended
     val (audienceIcon, audienceLabel) = when (chat.audience) {
         "people" -> LucideR.drawable.lucide_ic_users to R.string.post_voice_chat_people_only
         "friends" -> LucideR.drawable.lucide_ic_user_round_check to R.string.post_voice_chat_friends_only
@@ -276,7 +280,13 @@ internal fun VoiceChatCard(chat: PostVoiceChat, modifier: Modifier = Modifier) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                stringResource(if (ended) R.string.post_voice_chat_ended else R.string.post_voice_chat_live),
+                stringResource(
+                    when {
+                        ended -> R.string.post_voice_chat_ended
+                        joined -> R.string.post_voice_chat_in
+                        else -> R.string.post_voice_chat_live
+                    },
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = text,
@@ -294,22 +304,29 @@ internal fun VoiceChatCard(chat: PostVoiceChat, modifier: Modifier = Modifier) {
                         stringResource(R.string.post_voice_chat_lasted_hours, minutes / 60, minutes % 60)
                     }
                 } else {
-                    pluralStringResource(R.plurals.post_voice_chat_talking, chat.participantCount, chat.participantCount)
+                    val count = session?.people?.size?.takeIf { it > 0 } ?: chat.participantCount
+                    pluralStringResource(R.plurals.post_voice_chat_talking, count, count)
                 }
                 Text(detail, style = SmallText.copy(fontFeatureSettings = "tnum"), color = secondary)
             }
         }
-        if (!ended) {
+        if (!ended && target != null && voiceChat != null) {
             Spacer(Modifier.width(8.dp))
             Text(
-                stringResource(R.string.post_voice_chat_join),
+                stringResource(if (joined) R.string.voice_chat_leave else R.string.post_voice_chat_join),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Medium,
                 color = VoiceChatDeep,
                 modifier = Modifier
                     .clip(CircleShape)
                     .background(Color.White)
-                    .clickable { Toast.makeText(context, joinLater, Toast.LENGTH_SHORT).show() }
+                    .clickable(role = Role.Button) {
+                        when {
+                            joined -> voiceChat.leave()
+                            interactions?.canReply == false -> interactions.promptForAccess()
+                            else -> voiceChat.request(target)
+                        }
+                    }
                     .padding(horizontal = 14.dp, vertical = 6.dp),
             )
         }

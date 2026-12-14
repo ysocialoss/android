@@ -6,6 +6,19 @@
     <!-- Voice messages in Messages; asked for when the user first records one. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- Push notifications; asked for when they're turned on. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Voice chats: talking and listening, also with the app in the background, and with a headset. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- LiveKit's, for video and shared screens, which the app doesn't have. -->
+    <uses-permission android:name="android.permission.CAMERA" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" tools:node="remove" />
+
     <!-- Lets the sign-in step find a browser that supports Custom Tabs (Android 11+ visibility). -->
     <queries>
         <intent>
@@ -45,6 +58,24 @@
                     android:scheme="ysocial" />
             </intent-filter>
         </activity>
+
+        <!-- Keeps a voice chat going while the app isn't on screen. -->
+        <service
+            android:name=".voicechat.VoiceChatService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|mediaPlayback" />
+        <service
+            android:name="io.livekit.android.room.track.screencapture.ScreenCaptureService"
+            tools:node="remove" />
+
+        <!-- Gets this phone's push notifications. -->
+        <service
+            android:name=".push.YsocialPushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
 
         <!-- Lets other apps read an image the user shares or copies. -->
         <provider

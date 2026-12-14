@@ -47,6 +47,11 @@ import coil3.SingletonImageLoader
 import coil3.gif.AnimatedImageDecoder
 import coil3.gif.GifDecoder
 import kotlinx.coroutines.MainScope
+import cc.ysocial.android.account.AccountApis
+import cc.ysocial.android.push.PushController
+import cc.ysocial.android.search.RecentSearches
+import cc.ysocial.android.voicechat.VoiceChatController
+import cc.ysocial.shared.api.SearchApi
 
 /** Holds what lives as long as the process: the API client and the signed-in session. */
 class YsocialApp : Application(), SingletonImageLoader.Factory {
@@ -114,6 +119,24 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
     lateinit var suggestions: SuggestionsApi
         private set
 
+    lateinit var search: SearchApi
+        private set
+
+    lateinit var recentSearches: RecentSearches
+        private set
+
+    /** Editing the profile, and the settings. */
+    lateinit var accountApis: AccountApis
+        private set
+
+    /** This phone's push notifications. */
+    lateinit var push: PushController
+        private set
+
+    /** The voice chat this phone is in. */
+    lateinit var voiceChat: VoiceChatController
+        private set
+
     /** Media and link previews for post attachments, and the player for their audio. */
     lateinit var postMedia: PostMedia
         private set
@@ -165,6 +188,11 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
             canPost = { postInteractions.canReply },
         )
         suggestions = SuggestionsApi(httpClient)
+        search = SearchApi(httpClient)
+        recentSearches = RecentSearches.create(this)
+        accountApis = AccountApis(httpClient, tokenStore::get)
+        voiceChat = VoiceChatController(this, accountApis.voiceChats, scope, onJoin = { postMedia.audio.pause() })
+        push = PushController(this, accountApis.notifications, scope)
         translations = PostTranslations(
             api = posts,
             scope = scope,

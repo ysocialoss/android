@@ -13,11 +13,13 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -40,6 +42,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import cc.ysocial.android.R
 import com.composables.icons.lucide.R as LucideR
+import cc.ysocial.android.home.HomeMenuDrawer
+import cc.ysocial.android.home.HomeMenuItem
 import cc.ysocial.android.home.HomeScreen
 import cc.ysocial.android.profile.ProfileScreen
 import cc.ysocial.android.settings.AppearanceSettings
@@ -49,6 +53,10 @@ import cc.ysocial.android.ui.theme.YsocialTheme
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import cc.ysocial.android.settings.SettingsSection
 
 @Composable
 fun MainScreen(
@@ -62,8 +70,12 @@ fun MainScreen(
     // Placeholder for previews; matches the sample profile.
     account: SignedInAccount? = SignedInAccount(displayName = "whz", handle = "whz"),
     onSignOut: (() -> Unit)? = null,
-    // The Home tab, given whether the bars are compact. Previews show the sample feed.
-    homeContent: @Composable (compact: Boolean) -> Unit = { compact -> HomeScreen(compact = compact) },
+    // Something chosen in the menu that opens from the Home tab's header.
+    onMenuItem: (HomeMenuItem) -> Unit = {},
+    // The Home tab, given whether the bars are compact and what opens the menu. Previews show the sample feed.
+    homeContent: @Composable (compact: Boolean, onMenuClick: () -> Unit) -> Unit = { compact, onMenuClick ->
+        HomeScreen(compact = compact, onMenuClick = onMenuClick)
+    },
     // The Messages tab. Previews show a placeholder.
     messagesContent: @Composable () -> Unit = { PlaceholderScreen(title = BottomNavTab.Messages.label) },
     // The Activity tab, given whether it's the one being looked at. Previews show a placeholder.
@@ -73,6 +85,8 @@ fun MainScreen(
     // Unread messages and notifications, shown on their tabs.
     unreadMessages: Int = 0,
     unreadActivity: Int = 0,
+    // Settings about the account, by section. Previews show none.
+    settingsContent: @Composable ColumnScope.(SettingsSection) -> Unit = {},
     // The Profile tab: the account's profile, or sign-in when signed out. Previews show the sample.
     profileContent: @Composable (onSettingsClick: () -> Unit) -> Unit = { onSettingsClick ->
         ProfileScreen(onSettingsClick = onSettingsClick)
@@ -83,6 +97,7 @@ fun MainScreen(
     val scope = rememberCoroutineScope()
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
 
+    val menu = rememberDrawerState(DrawerValue.Closed)
     val navScroll = rememberFloatingNavScrollState()
     // The screens are the haze source; the nav's glass and the bottom blur sample them.
     val hazeState = rememberHazeState()
@@ -99,74 +114,77 @@ fun MainScreen(
         }
     }
 
-    Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            // Content runs to the bottom of the screen behind the floating bar; scrolling screens add
-            // LocalFloatingNavPadding at their end so nothing stays hidden under it.
-            Column(modifier = Modifier.fillMaxSize()) {
-                if (awaitingApproval) ApprovalBanner()
-                CompositionLocalProvider(LocalFloatingNavPadding provides floatingNavPadding()) {
-                    // Swipe between the bar's screens. The profile's own tab pager is nested inside;
-                    // swiping past its first tab hands the gesture back to this pager.
-                    HorizontalPager(
-                        state = pagerState,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .hazeSource(hazeState)
-                            // The blur samples this layer, so it draws its own opaque background
-                            // (after hazeSource, so the background is part of what's captured).
-                            .background(MaterialTheme.colorScheme.background)
-                            .nestedScroll(navScroll.connection)
-                            // The banner already sits below the status bar.
-                            .then(if (awaitingApproval) Modifier else Modifier.windowInsetsPadding(WindowInsets.statusBars)),
-                        // Keep the screens next to the current one built, so swiping onto the profile doesn't
-                        // have to compose it during the gesture.
-                        beyondViewportPageCount = 1,
-                        key = { tabs[it] },
-                    ) { page ->
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            when (tabs[page]) {
-                                BottomNavTab.Home -> homeContent(navScroll.compact)
-                                BottomNavTab.Messages -> messagesContent()
-                                BottomNavTab.Activity -> activityContent(pagerState.settledPage == page && !settingsOpen)
-                                BottomNavTab.Profile -> profileContent { settingsOpen = true }
+    HomeMenuDrawer(state = menu, onSelect = onMenuItem) {
+        Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                // Content runs to the bottom of the screen behind the floating bar; scrolling screens add
+                // LocalFloatingNavPadding at their end so nothing stays hidden under it.
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (awaitingApproval) ApprovalBanner()
+                    CompositionLocalProvider(LocalFloatingNavPadding provides floatingNavPadding()) {
+                        // Swipe between the bar's screens. The profile's own tab pager is nested inside;
+                        // swiping past its first tab hands the gesture back to this pager.
+                        HorizontalPager(
+                            state = pagerState,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .hazeSource(hazeState)
+                                // The blur samples this layer, so it draws its own opaque background
+                                // (after hazeSource, so the background is part of what's captured).
+                                .background(MaterialTheme.colorScheme.background)
+                                .nestedScroll(navScroll.connection)
+                                // The banner already sits below the status bar.
+                                .then(if (awaitingApproval) Modifier else Modifier.windowInsetsPadding(WindowInsets.statusBars)),
+                            // Keep the screens next to the current one built, so swiping onto the profile doesn't
+                            // have to compose it during the gesture.
+                            beyondViewportPageCount = 1,
+                            key = { tabs[it] },
+                        ) { page ->
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                when (tabs[page]) {
+                                    BottomNavTab.Home -> homeContent(navScroll.compact) { scope.launch { menu.open() } }
+                                    BottomNavTab.Messages -> messagesContent()
+                                    BottomNavTab.Activity -> activityContent(pagerState.settledPage == page && !settingsOpen)
+                                    BottomNavTab.Profile -> profileContent { settingsOpen = true }
+                                }
                             }
                         }
                     }
                 }
+                FloatingNavScrim(
+                    hazeState = hazeState,
+                    compact = navScroll.compact,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+                FloatingNavigation(
+                    tabs = tabs,
+                    selected = pagerState.currentPage,
+                    position = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
+                    onSelect = { scope.launch { pagerState.animateScrollToPage(it) } },
+                    compact = navScroll.compact,
+                    onNewPostClick = onNewPostClick,
+                    hazeState = hazeState,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    badges = { tab ->
+                        when (tab) {
+                            BottomNavTab.Messages -> unreadMessages
+                            BottomNavTab.Activity -> unreadActivity
+                            else -> 0
+                        }
+                    },
+                    // Signed out, the tab keeps its plain icon.
+                    profile = account?.let { NavProfile(displayName = it.displayName, handle = it.handle, avatarUrl = it.avatarUrl) },
+                )
+                // Settings covers the whole app, nav bar included.
+                SettingsOverlay(
+                    visible = settingsOpen,
+                    onClose = { settingsOpen = false },
+                    appearance = appearance,
+                    onSignOut = onSignOut?.let { signOut -> { settingsOpen = false; signOut() } },
+                    sectionContent = settingsContent,
+                )
             }
-            FloatingNavScrim(
-                hazeState = hazeState,
-                compact = navScroll.compact,
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
-            FloatingNavigation(
-                tabs = tabs,
-                selected = pagerState.currentPage,
-                position = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
-                onSelect = { scope.launch { pagerState.animateScrollToPage(it) } },
-                compact = navScroll.compact,
-                onNewPostClick = onNewPostClick,
-                hazeState = hazeState,
-                modifier = Modifier.align(Alignment.BottomCenter),
-                badges = { tab ->
-                    when (tab) {
-                        BottomNavTab.Messages -> unreadMessages
-                        BottomNavTab.Activity -> unreadActivity
-                        else -> 0
-                    }
-                },
-                // Signed out, the tab keeps its plain icon.
-                profile = account?.let { NavProfile(displayName = it.displayName, handle = it.handle, avatarUrl = it.avatarUrl) },
-            )
-            // Settings covers the whole app, nav bar included.
-            SettingsOverlay(
-                visible = settingsOpen,
-                onClose = { settingsOpen = false },
-                appearance = appearance,
-                onSignOut = onSignOut?.let { signOut -> { settingsOpen = false; signOut() } },
-            )
         }
     }
 }

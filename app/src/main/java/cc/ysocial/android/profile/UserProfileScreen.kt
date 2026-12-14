@@ -170,6 +170,7 @@ fun UserProfileScreen(
             ProfileScreen(
                 modifier = Modifier.statusBarsPadding().navigationBarsPadding(),
                 displayName = profile?.displayName ?: handle,
+                paint = profile?.paint,
                 handle = profile?.handle ?: handle,
                 avatarUrl = profile?.avatarUrl,
                 bannerUrl = profile?.bannerUrl,

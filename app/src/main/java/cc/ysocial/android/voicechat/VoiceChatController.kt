@@ -1,0 +1,395 @@
+package cc.ysocial.android.voicechat
+
+import android.content.Context
+import android.content.pm.PackageManager
+import android.Manifest
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import androidx.core.content.edit
+import cc.ysocial.android.R
+import cc.ysocial.android.ui.errorMessage
+import cc.ysocial.shared.api.VoiceChatsApi
+import cc.ysocial.shared.api.VoiceChatTicket
+import cc.ysocial.shared.network.ApiError
+import io.livekit.android.room.participant.AudioPresets
+import io.livekit.android.ConnectOptions
+import io.livekit.android.events.DisconnectReason
+import io.livekit.android.events.RoomEvent
+import io.livekit.android.events.collect
+import io.livekit.android.LiveKit
+import io.livekit.android.room.participant.AudioTrackPublishDefaults
+import io.livekit.android.room.participant.Participant
+import io.livekit.android.room.Room
+import io.livekit.android.room.track.RemoteAudioTrack
+import io.livekit.android.room.track.RemoteTrackPublication
+import io.livekit.android.room.track.Track
+import io.livekit.android.RoomOptions
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+/**
+ * The one voice chat this phone is in. It lives with the process, not with a screen, and
+ * [VoiceChatService] keeps it going while the app is in the background.
+ *
+ * The talking goes through LiveKit: the server gives a ticket for the chat's room, and says there
+ * who hears nobody, who the host muted and who voted to remove whom.
+ */
+class VoiceChatController(
+    private val context: Context,
+    private val api: VoiceChatsApi,
+    private val scope: CoroutineScope,
+    /** Before talking starts, to stop whatever plays. */
+    private val onJoin: () -> Unit,
+) {
+    private val prefs = context.getSharedPreferences("voice_chat_people", Context.MODE_PRIVATE)
+
+    var session by mutableStateOf<VoiceChatSession?>(null)
+        private set
+
+    /** A chat the viewer asked to join, until the phone's permissions are settled. */
+    var requested by mutableStateOf<VoiceChatTarget?>(null)
+        private set
+
+    private var room: Room? = null
+    private var job: Job? = null
+    private var deafenJob: Job? = null
+    private var micBeforeDeafen = false
+
+    fun isIn(postId: String): Boolean = session?.let { it.target.postId == postId && it.status.active } == true
+
+    /** Joins [target] once the microphone was asked for; see [VoiceChatHost]. */
+    fun request(target: VoiceChatTarget) {
+        if (!isIn(target.postId)) requested = target
+    }
+
+    /** Joins the requested chat, leaving the one before. Without a microphone one can still listen. */
+    fun join() {
+        val target = requested ?: return
+        requested = null
+        leave()
+        onJoin()
+        session = VoiceChatSession(target, VoiceChatStatus.Connecting)
+        VoiceChatService.start(context)
+        job = scope.launch { stay(target) }
+    }
+
+    fun leave() {
+        job?.cancel()
+        job = null
+        drop()
+        session = null
+        VoiceChatService.stop(context)
+    }
+
+    /** Closes the notice of a chat that ended or failed. */
+    fun dismiss() {
+        if (session?.status?.active == false) session = null
+    }
+
+    fun toggleMute() {
+        val room = room ?: return
+        val now = session ?: return
+        if (now.muted && now.hostMuted) return change { it.copy(error = context.getString(R.string.voice_chat_host_muted)) }
+        scope.launch {
+            // Talking means hearing again, like in any voice app.
+            if (now.muted && now.deafened) deafen(false)
+            setMicrophone(room, now.muted)
+        }
+    }
+
+    fun toggleDeafen() {
+        val now = session ?: return
+        scope.launch { deafen(!now.deafened) }
+    }
+
+    fun setVolume(personId: String, volume: Float) {
+        val next = volume.coerceIn(0f, MAX_VOLUME)
+        prefs.edit {
+            if (next == 1f) remove("volume:$personId") else putFloat("volume:$personId", next)
+            if (next > 0) remove("muted:$personId")
+        }
+        heard()
+    }
+
+    fun toggleMutedForMe(personId: String) {
+        prefs.edit { if (mutedForMe(personId)) remove("muted:$personId") else putBoolean("muted:$personId", true) }
+        heard()
+    }
+
+    /** For the host. */
+    fun end() = act {
+        api.end(it)
+        leave()
+    }
+
+    /** For the host: they can't come back. */
+    fun remove(personId: String) = act { api.remove(it, personId) }
+
+    /** For the host: for everyone. */
+    fun setHostMuted(personId: String, muted: Boolean) = act { api.setMuted(it, personId, muted) }
+
+    fun voteToKick(personId: String, vote: Boolean) = act { api.voteToKick(it, personId, vote) }
+
+    private fun act(action: suspend (postId: String) -> Unit) {
+        val postId = session?.target?.postId ?: return
+        scope.launch {
+            try {
+                action(postId)
+            } catch (failure: ApiError) {
+                change { it.copy(error = errorMessage(context, failure)) }
+            }
+        }
+    }
+
+    private enum class Gone { Ended, Removed, ElsewhereToo, Lost }
+
+    /** Is in the chat until it's over, coming back with a new ticket when the connection is lost. */
+    private suspend fun stay(target: VoiceChatTarget) {
+        var lost = 0
+        while (true) {
+            val gone = try {
+                connect(target) { lost = 0 }
+            } catch (failure: ApiError) {
+                drop()
+                when {
+                    failure.status == 410 -> return finish(VoiceChatStatus.Ended, null)
+                    lost == 0 || failure.status in setOf(401, 403, 404) ->
+                        return finish(VoiceChatStatus.Failed, errorMessage(context, failure))
+                    else -> Gone.Lost
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // LiveKit's own: it didn't get through.
+                drop()
+                if (lost == 0) return finish(VoiceChatStatus.Failed, context.getString(R.string.voice_chat_connect_failed))
+                Gone.Lost
+            }
+            drop()
+            when (gone) {
+                Gone.Ended -> return finish(VoiceChatStatus.Ended, null)
+                Gone.Removed -> return finish(VoiceChatStatus.Failed, context.getString(R.string.voice_chat_removed))
+                Gone.ElsewhereToo -> return finish(VoiceChatStatus.Failed, context.getString(R.string.voice_chat_elsewhere))
+                Gone.Lost -> if (++lost > MAX_RETURNS) return finish(VoiceChatStatus.Failed, context.getString(R.string.voice_chat_lost))
+            }
+            change { it.copy(status = VoiceChatStatus.Reconnecting, people = emptyList()) }
+            delay(minOf(1000L shl (lost - 1), 15_000L))
+        }
+    }
+
+    /** Connects and returns why it ended. [onLive] once it's through. */
+    private suspend fun connect(target: VoiceChatTarget, onLive: () -> Unit): Gone = coroutineScope {
+        val ticket = ticket(target.postId)
+        val next = LiveKit.create(
+            context,
+            RoomOptions(audioTrackPublishDefaults = AudioTrackPublishDefaults(audioBitrate = AudioPresets.SPEECH.maxBitrate)),
+        )
+        room = next
+        val gone = CompletableDeferred<Gone>()
+        val events = launch(start = CoroutineStart.UNDISPATCHED) {
+            next.events.collect { event -> onEvent(next, event, gone) }
+        }
+        try {
+            // Nothing is heard before it's subscribed to: shared screens aren't shown here.
+            next.connect(ticket.url, ticket.token, ConnectOptions(autoSubscribe = false))
+            subscribe(next)
+            change { it.copy(status = VoiceChatStatus.Live) }
+            onLive()
+            val now = session
+            if (now?.deafened == true) sendDeafened() else if (next.localParticipant.permissions?.canPublish != false) setMicrophone(next, true)
+            sync()
+            gone.await()
+        } finally {
+            events.cancel()
+        }
+    }
+
+    /** Asks for a ticket, again when the server is only busy. */
+    private suspend fun ticket(postId: String): VoiceChatTicket {
+        var wait = 500L
+        repeat(TICKET_RETRIES) {
+            try {
+                return api.join(postId)
+            } catch (failure: ApiError) {
+                if (failure.status != 0 && failure.status !in busyStatuses) throw failure
+            }
+            delay(wait)
+            wait *= 2
+        }
+        return api.join(postId)
+    }
+
+    private suspend fun onEvent(from: Room, event: RoomEvent, gone: CompletableDeferred<Gone>) {
+        if (from !== room) return
+        when (event) {
+            is RoomEvent.Disconnected -> {
+                gone.complete(
+                    when (event.reason) {
+                        DisconnectReason.ROOM_DELETED, DisconnectReason.ROOM_CLOSED -> Gone.Ended
+                        DisconnectReason.PARTICIPANT_REMOVED -> Gone.Removed
+                        DisconnectReason.DUPLICATE_IDENTITY -> Gone.ElsewhereToo
+                        else -> Gone.Lost
+                    },
+                )
+            }
+            is RoomEvent.Reconnecting -> change { it.copy(status = VoiceChatStatus.Reconnecting) }
+            is RoomEvent.Reconnected -> {
+                change { it.copy(status = VoiceChatStatus.Live) }
+                subscribe(from)
+                // Coming back makes a new participant, without what the server said about this one.
+                if (session?.deafened == true) sendDeafened()
+                sync()
+            }
+            is RoomEvent.TrackPublished, is RoomEvent.ParticipantConnected -> {
+                subscribe(from)
+                sync()
+            }
+            is RoomEvent.TrackSubscribed -> heard()
+            is RoomEvent.ParticipantPermissionsChanged -> {
+                // The host muted us. Undoing that leaves the microphone off until we choose to talk again.
+                if (event.participant === from.localParticipant && event.newPermissions?.canPublish == false) setMicrophone(from, false)
+                sync()
+            }
+            else -> sync()
+        }
+    }
+
+    private fun subscribe(room: Room) {
+        for (participant in room.remoteParticipants.values) {
+            for (publication in participant.trackPublications.values) {
+                if (publication.source == Track.Source.MICROPHONE && publication is RemoteTrackPublication && !publication.subscribed) {
+                    publication.setSubscribed(true)
+                }
+            }
+        }
+    }
+
+    private suspend fun setMicrophone(room: Room, on: Boolean) {
+        val allowed = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val failed = when {
+            on && !allowed -> R.string.voice_chat_microphone_blocked
+            else -> try {
+                room.localParticipant.setMicrophoneEnabled(on)
+                null
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                R.string.voice_chat_microphone_failed
+            }
+        }
+        // Listening still works without a microphone.
+        change { it.copy(error = failed?.let(context::getString)) }
+        sync()
+    }
+
+    private suspend fun deafen(next: Boolean) {
+        val room = room ?: return
+        val now = session ?: return
+        if (now.deafened == next) return
+        change { it.copy(deafened = next) }
+        heard()
+        if (next) {
+            micBeforeDeafen = !now.muted
+            if (micBeforeDeafen) setMicrophone(room, false)
+        } else if (micBeforeDeafen && !now.hostMuted) {
+            setMicrophone(room, true)
+        }
+        sendDeafened()
+    }
+
+    /** Tells the others whether we hear them; the newest wins. */
+    private fun sendDeafened() {
+        val now = session ?: return
+        deafenJob?.cancel()
+        deafenJob = scope.launch {
+            repeat(3) { attempt ->
+                try {
+                    return@launch api.setDeafened(now.target.postId, now.deafened)
+                } catch (_: ApiError) {
+                    delay(1000L * (attempt + 1))
+                }
+            }
+        }
+    }
+
+    private fun mutedForMe(id: String) = prefs.getBoolean("muted:$id", false)
+
+    /** Sets how loud everyone is, then shows it. */
+    private fun heard() {
+        val silent = session?.deafened == true
+        for ((identity, participant) in room?.remoteParticipants.orEmpty()) {
+            val volume = if (silent || mutedForMe(identity.value)) 0f else prefs.getFloat("volume:${identity.value}", 1f)
+            for (publication in participant.trackPublications.values) (publication.track as? RemoteAudioTrack)?.setVolume(volume.toDouble())
+        }
+        sync()
+    }
+
+    /** Reads everyone's state from the room. */
+    private fun sync() {
+        val room = room ?: return
+        val local = room.localParticipant
+        val now = session ?: return
+        val everyone = listOf<Participant>(local) + room.remoteParticipants.values
+        val present = everyone.mapNotNullTo(HashSet()) { it.identity?.value }
+        val people = everyone.mapNotNull { participant ->
+            val id = participant.identity?.value ?: return@mapNotNull null
+            val (handle, avatarUrl) = parsePersonMetadata(participant.metadata)
+            VoiceChatPerson(
+                id = id,
+                name = participant.name?.ifBlank { null } ?: handle.ifBlank { context.getString(R.string.voice_chat_someone) },
+                handle = handle,
+                avatarUrl = avatarUrl,
+                local = participant === local,
+                speaking = participant.isSpeaking,
+                muted = !participant.isMicrophoneEnabled,
+                deafened = if (participant === local) now.deafened else participant.attributes["deafened"] == "1",
+                hostMuted = participant.attributes["hostMuted"] == "1",
+                kickVoters = parseVoters(participant.attributes["kickVotes"]).filter { it in present },
+                volume = prefs.getFloat("volume:$id", 1f),
+                mutedForMe = mutedForMe(id),
+            )
+        }
+        change {
+            it.copy(
+                people = people,
+                muted = !local.isMicrophoneEnabled,
+                hostMuted = local.attributes["hostMuted"] == "1" || local.permissions?.canPublish == false,
+            )
+        }
+    }
+
+    private fun change(update: (VoiceChatSession) -> VoiceChatSession) {
+        session = session?.let(update)
+    }
+
+    /** Ends the connection, if there is one. */
+    private fun drop() {
+        deafenJob?.cancel()
+        val before = room ?: return
+        room = null
+        before.disconnect()
+        before.release()
+    }
+
+    private fun finish(status: VoiceChatStatus, error: String?) {
+        change { VoiceChatSession(it.target, status, error = error) }
+        VoiceChatService.stop(context)
+    }
+
+    companion object {
+        const val MAX_VOLUME = 4f
+        private const val MAX_RETURNS = 6
+        private const val TICKET_RETRIES = 3
+        private val busyStatuses = setOf(408, 409, 425, 429, 500, 502, 503, 504)
+    }
+}

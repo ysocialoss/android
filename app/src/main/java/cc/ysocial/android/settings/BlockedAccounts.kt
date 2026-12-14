@@ -44,6 +44,7 @@ import cc.ysocial.android.ui.components.UserAvatar
 import cc.ysocial.shared.contract.BlockedUser
 import cc.ysocial.shared.network.ApiError
 import com.composables.icons.lucide.R as LucideR
+import androidx.compose.ui.semantics.contentDescription
 
 /**
  * Who the viewer blocked, like the web's blocked accounts dialog. Someone unblocked here stays in
@@ -66,7 +67,6 @@ internal fun BlockedAccounts(relations: RelationsController) {
     val loaded = users
     val failure = error
     Column(Modifier.fillMaxSize()) {
-        SettingsGroupTitle(stringResource(R.string.blocked_accounts))
         Text(
             stringResource(R.string.blocked_accounts_body),
             style = MaterialTheme.typography.bodySmall,

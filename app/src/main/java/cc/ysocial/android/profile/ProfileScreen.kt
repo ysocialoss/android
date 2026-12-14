@@ -60,11 +60,15 @@ import com.composables.icons.lucide.R as LucideR
 import java.util.Calendar
 import java.util.Date
 import java.util.GregorianCalendar
+import androidx.compose.ui.semantics.contentDescription
+import cc.ysocial.android.ui.components.PaintedName
+import cc.ysocial.shared.contract.Paint
 
 @Composable
 fun ProfileScreen(
     modifier: Modifier = Modifier,
     displayName: String = "whz",
+    paint: Paint? = null,
     handle: String = "whz",
     avatarUrl: String? = null,
     bannerUrl: String? = null,
@@ -220,8 +224,9 @@ fun ProfileScreen(
                             }
                         }
                     }
-                    Text(
-                        text = displayName,
+                    PaintedName(
+                        name = displayName,
+                        paint = paint?.definition,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
                     )

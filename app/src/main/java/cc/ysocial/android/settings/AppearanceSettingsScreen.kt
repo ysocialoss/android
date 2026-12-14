@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import cc.ysocial.android.R
 import cc.ysocial.android.ui.theme.YsocialTheme
+import androidx.compose.ui.semantics.role
 
 @Composable
 internal fun AppearanceSettingsContent(appearance: AppearanceSettings) {

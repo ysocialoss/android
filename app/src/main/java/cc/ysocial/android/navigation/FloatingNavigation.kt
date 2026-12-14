@@ -4,7 +4,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -110,9 +110,16 @@ val LocalFloatingNavPadding = compositionLocalOf { 0.dp }
 
 @Composable
 fun floatingNavPadding(): Dp {
-    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomInset = bottomInset()
     return max(EdgeGap, bottomInset) + NewPostSize + EdgeGap
 }
+
+/** Something under the app, like the voice chat bar, already keeps clear of the system's navigation. */
+val LocalBottomTaken = staticCompositionLocalOf { false }
+
+@Composable
+private fun bottomInset(): Dp =
+    if (LocalBottomTaken.current) 0.dp else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
 /** Who's signed in, for the Profile tab. [avatarUrl] is their picture (the API's), if they've set one. */
 data class NavProfile(val displayName: String, val handle: String, val avatarUrl: String? = null)
@@ -178,7 +185,7 @@ fun FloatingNavigation(
         animationSpec = tween(durationMillis = 500, easing = NavEasing),
         label = "FloatingNavScale",
     )
-    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomInset = bottomInset()
     Row(
         modifier = modifier
             .padding(horizontal = EdgeGap)

@@ -117,6 +117,11 @@ dependencies {
     implementation(libs.ysocial.shared)
     implementation(libs.ktor.client.core)
     implementation(libs.androidx.browser)
+    // Tink's Android build instead: the other brings a second protobuf, which clashes with LiveKit's.
+    implementation(libs.unifiedpush.connector) { exclude(group = "com.google.crypto.tink", module = "tink") }
+    implementation(libs.tink.android)
+    implementation(libs.unifiedpush.fcm)
+    implementation(libs.livekit.android)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cc.ysocial.android.voicechat.VoiceChatTarget
 
 /** Post text at the feed's size, with relaxed line spacing. */
 internal val PostTextStyle: TextStyle
@@ -51,7 +52,7 @@ internal fun PostBody(post: Post, textStyle: TextStyle, modifier: Modifier = Mod
         attachments.song?.let { SongCard(it, gap) }
         if (attachments.images.isNotEmpty()) PostImages(attachments.images, gap)
         attachments.quote?.let { QuotedPostCard(it, gap) }
-        attachments.voiceChat?.let { VoiceChatCard(it, wideGap) }
+        attachments.voiceChat?.let { VoiceChatCard(it, wideGap, VoiceChatTarget(post.id, post.text, it.hostId).takeUnless { post.pending }) }
         attachments.poll?.let { loaded ->
             val interactions = LocalPostInteractions.current
             val vote = interactions?.takeUnless { post.pending }?.let { { option: Int -> it.vote(post, option) } }
