@@ -37,6 +37,7 @@ import cc.ysocial.shared.contract.ChangelogRelease
 import com.composables.icons.lucide.R as LucideR
 import java.text.DateFormat
 import java.util.Date
+import androidx.compose.foundation.layout.FlowRow
 
 /** The web's category pills: the same Tailwind hues, light and dark. */
 private class CategoryStyle(
@@ -110,13 +111,19 @@ internal fun EntriesCard(
             // Without a label, the date is the title.
             val title = label ?: date
             if (title != null) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                // The date goes below the version when both don't fit.
+                FlowRow(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 8.dp)) {
                         Text(
                             title,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.semantics { heading() },
+                            modifier = Modifier.weight(1f, fill = false).semantics { heading() },
                         )
                         if (badge != null) {
                             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.padding(start = 8.dp)) {
@@ -124,6 +131,8 @@ internal fun EntriesCard(
                                     badge,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    maxLines = 1,
+                                    softWrap = false,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                 )
                             }
