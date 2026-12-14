@@ -8,6 +8,8 @@ import cc.ysocial.android.auth.SessionController
 import cc.ysocial.android.auth.authErrorMessage
 import androidx.compose.ui.res.painterResource
 import com.composables.icons.lucide.R as LucideR
+import cc.ysocial.android.advent.LocalAdvent
+import cc.ysocial.android.advent.AdventRewardSettings
 
 /** The part of Appearance that's saved with the account, so it's the same on every device. */
 @Composable
@@ -33,4 +35,5 @@ internal fun AccountAppearance(session: SessionController, onNavigation: () -> U
         onChange = session::setNamePaintAnimationsDisabled,
     )
     session.actionError?.let { SettingsError(authErrorMessage(it)) }
+    LocalAdvent.current?.let { AdventRewardSettings(it, onStarChanged = session::reloadQuietly) }
 }

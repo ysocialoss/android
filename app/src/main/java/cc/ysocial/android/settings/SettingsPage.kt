@@ -112,10 +112,12 @@ internal fun SettingsSwitch(
     onChange: (Boolean) -> Unit,
     description: String? = null,
     enabled: Boolean = true,
+    icon: (@Composable () -> Unit)? = null,
 ) {
     ListItem(
         headlineContent = { Text(text = title) },
         supportingContent = description?.let { { Text(text = it) } },
+        leadingContent = icon,
         trailingContent = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) },
         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
         modifier = Modifier
