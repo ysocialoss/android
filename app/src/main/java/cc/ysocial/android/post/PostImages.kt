@@ -77,6 +77,8 @@ import me.saket.telephoto.zoomable.ZoomableState
 import me.saket.telephoto.zoomable.coil3.ZoomableAsyncImage
 import me.saket.telephoto.zoomable.rememberZoomableImageState
 import me.saket.telephoto.zoomable.rememberZoomableState
+import cc.ysocial.android.feed.LocalTrackPost
+import cc.ysocial.shared.api.FeedEventType
 
 internal val AttachmentShape = RoundedCornerShape(12.dp)
 private val ImageShape = RoundedCornerShape(12.dp)
@@ -118,6 +120,8 @@ internal fun PostImages(images: List<PostImage>, modifier: Modifier = Modifier, 
             }
         }
     }
+    val track = LocalTrackPost.current
+    LaunchedEffect(open) { if (open != null) track(FeedEventType.MediaOpen, null, null) }
     open?.let { start ->
         ImageViewer(
             images = images.map { media.image(it.id) },

@@ -26,7 +26,7 @@ import cc.ysocial.android.auth.OnboardingScreen
 import cc.ysocial.android.auth.SessionController
 import cc.ysocial.android.auth.SignedOutProfileScreen
 import cc.ysocial.android.auth.UnreachableScreen
-import cc.ysocial.android.home.HomeFeedController
+import cc.ysocial.android.home.HomeFeeds
 import cc.ysocial.android.home.HomeFeedScreen
 import cc.ysocial.android.navigation.MainScreen
 import cc.ysocial.android.post.LocalPostInteractions
@@ -109,6 +109,13 @@ import cc.ysocial.android.voicechat.VoiceChatController
 import cc.ysocial.android.voicechat.VoiceChatHost
 import cc.ysocial.android.voicechat.VoiceChatTarget
 import cc.ysocial.shared.api.SearchApi
+import cc.ysocial.android.home.TrendingTopics
+import cc.ysocial.android.feed.FeedTracker
+import cc.ysocial.android.feed.LocalFeedTracker
+import cc.ysocial.android.feed.LocalFeedPlace
+import cc.ysocial.android.feed.FeedPlace
+import cc.ysocial.shared.api.FeedSurface
+import cc.ysocial.shared.api.FeedEventType
 
 // Same scrims enableEdgeToEdge() uses by default for 3-button navigation.
 private val LightNavScrim = android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
@@ -144,13 +151,15 @@ class MainActivity : ComponentActivity() {
                         AuthGate(
                             session = session,
                             profiles = app.profiles,
-                            homeFeed = app.homeFeed,
+                            homeFeeds = app.homeFeeds,
                             interactions = app.postInteractions,
                             realtime = app.realtime,
                             dm = app.dm,
                             notifications = app.notifications,
                             posts = app.posts,
                             feed = app.feed,
+                            trending = app.trending,
+                            feedTracker = app.feedTracker,
                             composers = app.composers,
                             postMenu = app.postMenu,
                             relations = app.relations,
@@ -197,13 +206,15 @@ class MainActivity : ComponentActivity() {
 private fun AuthGate(
     session: SessionController,
     profiles: ProfilesApi,
-    homeFeed: HomeFeedController,
+    homeFeeds: HomeFeeds,
     interactions: PostInteractions,
     realtime: RealtimeController,
     dm: DmController,
     notifications: NotificationsController,
     posts: PostsApi,
     feed: FeedApi,
+    trending: TrendingTopics,
+    feedTracker: FeedTracker,
     composers: PostComposers,
     postMenu: PostMenuController,
     relations: RelationsController,
@@ -235,7 +246,6 @@ private fun AuthGate(
     val viewerKnown = state !is AuthState.Loading
     // The profile tab is disposed when swiped away; its last page stays here, per viewer.
     val profileCache = remember(account?.handle) { HashMap<String, ProfilePage>() }
-    LaunchedEffect(account?.handle, viewerKnown) { if (viewerKnown) homeFeed.refresh() }
     // The streams are filtered for the viewer; DMs need an approved, unbanned account.
     val dmAllowed = active != null && !active.pendingApproval && active.ban == null
     LaunchedEffect(account?.handle, dmAllowed, viewerKnown) {
@@ -243,6 +253,9 @@ private fun AuthGate(
     }
     val dmUserId = if (dmAllowed) active?.user?.id else null
     LaunchedEffect(dmUserId, viewerKnown) { if (viewerKnown) dm.viewerChanged(dmUserId) }
+    LaunchedEffect(account?.handle, dmUserId, viewerKnown) { if (viewerKnown) homeFeeds.viewerChanged(dmUserId) }
+    val trackFeed = dmAllowed && active?.user?.feedPersonalize == true && !active.feedChoiceNeeded
+    LaunchedEffect(trackFeed) { feedTracker.enable(trackFeed) }
     // On the waitlist the list can be read (it's empty), but nothing marked as read.
     val notificationsUserId = if (active != null && active.ban == null) active.user.id else null
     LaunchedEffect(notificationsUserId, dmAllowed, viewerKnown) {
@@ -318,7 +331,7 @@ private fun AuthGate(
     val profileChanged: () -> Unit = {
         profileEdits++
         session.reloadQuietly()
-        homeFeed.mergeHead()
+        homeFeeds.mergeHead()
     }
     // From a tapped notification. Conversations open once this phone's keys are read.
     val dmIsReady = dm.ready != null
@@ -347,6 +360,9 @@ private fun AuthGate(
     }
     // Bumped after posting, so the main screen shows Home, where the post appears.
     var showHome by remember { mutableStateOf(0) }
+    // Nothing over the tabs: what's under it isn't being read.
+    val tabsVisible = postStack.isEmpty() && dm.openConversationId == null && !dm.settingsOpen && !savedOpen && !searchOpen &&
+        !editProfileOpen && !blockedOpen && !changelogOpen && !newPostOpen && composers.quote == null
     VoiceChatHost(voiceChat, viewerId = active?.user?.id, onOpenProfile = openProfile) {
     Box(modifier = Modifier.fillMaxSize()) {
         CompositionLocalProvider(
@@ -361,6 +377,7 @@ private fun AuthGate(
             LocalRelations provides relations,
             LocalPostTranslations provides translations,
             LocalVoiceChat provides voiceChat,
+            LocalFeedTracker provides feedTracker,
             LocalNamePaintsDisabled provides (active?.user?.namePaintsDisabled == true),
         ) {
             MainScreen(
@@ -373,10 +390,13 @@ private fun AuthGate(
                     val url = item.url(BuildConfig.API_URL)
                     if (url != null) openInBrowser(context, url) else changelogOpen = true
                 },
-                homeContent = { compact, onMenuClick ->
+                homeContent = { compact, onTab, onMenuClick ->
                     HomeFeedScreen(
-                        controller = homeFeed,
+                        feeds = homeFeeds,
+                        trending = trending,
                         compact = compact,
+                        active = onTab && tabsVisible,
+                        following = dmAllowed,
                         outgoing = interactions.outgoingPosts,
                         onMenuClick = onMenuClick,
                         onSearchClick = { searchOpen = true },
@@ -389,9 +409,7 @@ private fun AuthGate(
                     ActivityScreen(
                         controller = notifications,
                         signedIn = notificationsUserId != null,
-                        // Not while something covers the tabs: what's under it isn't being read.
-                        active = onTab && postStack.isEmpty() && dm.openConversationId == null && !dm.settingsOpen &&
-                            !savedOpen && !searchOpen && !editProfileOpen && !blockedOpen && !changelogOpen && !newPostOpen && composers.quote == null,
+                        active = onTab && tabsVisible,
                         canMarkRead = dmAllowed,
                         onSignIn = { session.signIn(context) },
                     )
@@ -456,6 +474,7 @@ private fun AuthGate(
             LocalRelations provides relations,
             LocalPostTranslations provides translations,
             LocalVoiceChat provides voiceChat,
+            LocalFeedTracker provides feedTracker,
             LocalNamePaintsDisabled provides (active?.user?.namePaintsDisabled == true),
         ) {
             // An open chat covers the tabs; posts and profiles opened from it go on top.
@@ -476,7 +495,9 @@ private fun AuthGate(
                 )
             }
             // Posts and profiles opened from the saved posts go on top of them.
-            SavedPostsOverlay(visible = savedOpen && active != null, api = posts, onClose = { savedOpen = false })
+            CompositionLocalProvider(LocalFeedPlace provides FeedPlace(FeedSurface.Saved, active = postStack.isEmpty())) {
+                SavedPostsOverlay(visible = savedOpen && active != null, api = posts, onClose = { savedOpen = false })
+            }
             BlockedAccountsOverlay(visible = blockedOpen && dmAllowed, relations = relations, onClose = { blockedOpen = false })
             if (account != null) {
                 EditProfileOverlay(
@@ -489,10 +510,18 @@ private fun AuthGate(
                     onClose = { editProfileOpen = false },
                 )
             }
-            SearchOverlay(visible = searchOpen, api = search, recent = recentSearches, onClose = { searchOpen = false })
+            CompositionLocalProvider(LocalFeedPlace provides FeedPlace(FeedSurface.Search, active = postStack.isEmpty())) {
+                SearchOverlay(visible = searchOpen, api = search, recent = recentSearches, onClose = { searchOpen = false })
+            }
             // Keyed by position, so each stacked view keeps its own scroll and loaded thread.
             postStack.forEachIndexed { index, entry ->
                 key(index, entry) {
+                    val surface = when {
+                        entry.startsWith("t:") -> FeedSurface.Topic
+                        entry.startsWith("u:") -> FeedSurface.Profile
+                        else -> FeedSurface.Thread
+                    }
+                    CompositionLocalProvider(LocalFeedPlace provides FeedPlace(surface, active = index == postStack.lastIndex)) {
                     if (entry.startsWith("t:")) {
                         // Stays under what's opened from it, so back returns to the same place in the list.
                         TopicScreen(
@@ -523,6 +552,7 @@ private fun AuthGate(
                             },
                         )
                     }
+                    }
                 }
             }
             PostMenuHost(postMenu, avatarUrl = account?.avatarUrl)
@@ -548,6 +578,7 @@ private fun AuthGate(
                 dm = dm,
                 suggestions = suggestions,
                 onShareImage = { sharingImage = it },
+                onShared = { target.post?.let { feedTracker.track(FeedEventType.Share, it.id) } },
                 onDismiss = { sharing = null },
             )
         }
@@ -574,7 +605,7 @@ private fun AuthGate(
                     interactions.sendPost(
                         outgoing,
                         onSent = { post ->
-                            homeFeed.addOwnPost(post)
+                            homeFeeds.addOwnPost(post)
                             // The server ends a chat nobody joins.
                             post.attachments.voiceChat?.let { voiceChat.request(VoiceChatTarget(post.id, post.text, it.hostId)) }
                             outgoing.draftId?.let(newPost::draftPosted)
@@ -602,7 +633,7 @@ private fun AuthGate(
                     composers.quoteSent()
                     interactions.sendPost(
                         outgoing,
-                        onSent = homeFeed::addOwnPost,
+                        onSent = homeFeeds::addOwnPost,
                         onFailed = { failed ->
                             // Reopened with what was written, so it can be sent again.
                             quoting.quote?.let { original ->

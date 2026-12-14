@@ -1071,4 +1071,22 @@
     <string name="voice_chat_end_title">End this voice chat?</string>
     <string name="voice_chat_end_body">Everyone leaves, and nobody can join it again.</string>
     <string name="voice_chat_end_confirm">End voice chat</string>
+    <!-- Feeds -->
+    <string name="feed_latest">Latest</string>
+    <string name="feed_following">Following</string>
+    <string name="feed_following_empty">Follow people to see their posts and reposts here.</string>
+    <plurals name="feed_new_posts">
+        <item quantity="one">%1$d new post</item>
+        <item quantity="other">%1$d new posts</item>
+    </plurals>
+    <string name="feed_new_posts_more">%1$d+ new posts</string>
+    <plurals name="feed_comments_hidden">
+        <item quantity="one">%1$d comment hidden</item>
+        <item quantity="other">%1$d comments hidden</item>
+    </plurals>
+    <string name="trending">Trending</string>
+    <plurals name="trending_topic">
+        <item quantity="one">#%1$s, %2$d post in the last 24 hours</item>
+        <item quantity="other">#%1$s, %2$d posts in the last 24 hours</item>
+    </plurals>
 </resources>

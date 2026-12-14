@@ -62,6 +62,8 @@ import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import cc.ysocial.android.feed.TrackDetail
+import cc.ysocial.android.feed.LocalFeedPlace
 
 /** What the post view shows: the chain above the post, the post, and its replies as a tree. */
 private data class LoadedThread(
@@ -119,6 +121,7 @@ fun PostScreen(
     /** The viewer's avatar, for the composer. */
     avatarUrl: String? = null,
 ) {
+    TrackDetail(postId, active = LocalFeedPlace.current?.active == true)
     val scope = rememberCoroutineScope()
     var thread by remember(postId) { mutableStateOf<LoadedThread?>(null) }
     var error by remember(postId) { mutableStateOf<ApiError?>(null) }

@@ -34,6 +34,10 @@ import cc.ysocial.android.post.menu.PinnedHeader
 import cc.ysocial.android.post.menu.PostMenuButton
 import cc.ysocial.android.post.menu.WhyShown
 import cc.ysocial.android.ui.components.UserAvatar
+import cc.ysocial.android.feed.LocalTrackPost
+import cc.ysocial.android.feed.TrackedPost
+import cc.ysocial.android.feed.trackSeen
+import cc.ysocial.shared.api.FeedEventType
 
 internal val AvatarSize = 36.dp
 private val CardPadding = 12.dp
@@ -63,14 +67,35 @@ fun PostCard(
     // Edited, saved or pinned since the list loaded it.
     @Suppress("NAME_SHADOWING")
     val post = LocalPostMenu.current?.current(post) ?: post
+    TrackedPost(post.id, post.author.handle) {
+        TrackedCard(post, modifier, repostedBy, connectFromPrev, connectToNext, showReplyContext, onProfile, whyShown)
+    }
+}
+
+@Composable
+private fun TrackedCard(
+    post: Post,
+    modifier: Modifier,
+    repostedBy: PostAuthor?,
+    connectFromPrev: Boolean,
+    connectToNext: Boolean,
+    showReplyContext: Boolean,
+    onProfile: Boolean,
+    whyShown: WhyShown?,
+) {
     val lineColor = MaterialTheme.colorScheme.outlineVariant
     val openPost = LocalOpenPost.current
+    val track = LocalTrackPost.current
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .then(if (post.pending) Modifier else Modifier.trackSeen(post.id))
             // Pending: dimmed, and nothing to open yet.
             .then(if (post.pending) Modifier.alpha(PendingAlpha) else Modifier)
-            .then(if (openPost != null && !post.pending) Modifier.clickable { openPost(post.id) } else Modifier)
+            .then(if (openPost != null && !post.pending) Modifier.clickable {
+                track(FeedEventType.Open, null, null)
+                openPost(post.id)
+            } else Modifier)
             .drawBehind {
                 val x = (16.dp + AvatarSize / 2).toPx()
                 val stroke = 2.dp.toPx()

@@ -295,7 +295,7 @@ private fun MoreReplies(count: Int, onClick: () -> Unit) {
 
 /** Stands in for the middle of a long chain above the post. */
 @Composable
-private fun EarlierPosts(count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun EarlierPosts(count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val color = MaterialTheme.colorScheme.outlineVariant
     Box(
         modifier.fillMaxWidth().drawBehind {
@@ -323,7 +323,7 @@ private fun ContinueThread(row: ThreadRow.Reply) {
 }
 
 @Composable
-private fun SlimButton(icon: Int?, text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun SlimButton(icon: Int?, text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         modifier

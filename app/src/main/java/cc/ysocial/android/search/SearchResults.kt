@@ -54,7 +54,6 @@ import cc.ysocial.android.post.LocalOpenProfile
 import cc.ysocial.android.post.LocalOpenTopic
 import cc.ysocial.android.post.menu.LocalPostMenu
 import cc.ysocial.android.post.Post
-import cc.ysocial.android.post.PostCard
 import cc.ysocial.android.post.toPost
 import cc.ysocial.android.R
 import cc.ysocial.android.ui.components.ProfileDivider
@@ -71,6 +70,7 @@ import cc.ysocial.shared.network.ApiError
 import com.composables.icons.lucide.R as LucideR
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
+import cc.ysocial.android.post.FeedPost
 
 /** Posts matching [query] and [filters], under the best few people and topics in the All tab. */
 @Composable
@@ -128,7 +128,7 @@ internal fun PostResults(
         }
         items(shown, key = { "post-${it.id}" }) { post ->
             Column {
-                PostCard(post = post)
+                FeedPost(post = post)
                 ProfileDivider()
             }
         }

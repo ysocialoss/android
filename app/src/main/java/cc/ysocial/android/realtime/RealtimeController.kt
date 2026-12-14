@@ -8,7 +8,7 @@ import cc.ysocial.android.BuildConfig
 import cc.ysocial.android.activity.NotificationsController
 import cc.ysocial.android.auth.SessionController
 import cc.ysocial.android.dm.DmController
-import cc.ysocial.android.home.HomeFeedController
+import cc.ysocial.android.home.HomeFeeds
 import cc.ysocial.shared.api.DmEvent
 import cc.ysocial.shared.api.DmSocket
 import cc.ysocial.shared.api.LiveEvent
@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 /**
  * The realtime connections, open only while the app is in the foreground ([start] / [stop]):
  *
- * - The feed stream (`/api/live`, server-sent events) merges new posts into the home feed,
+ * - The feed stream (`/api/live`, server-sent events) merges new posts into the home feeds,
  *   refreshes changed ones, and reads the session again when the account changes.
  * - The DM socket (`/api/dms/live`, WebSocket) for approved accounts: conversation, device and
  *   typing events go to [DmController]; [typing] sends this viewer's.
@@ -35,7 +35,7 @@ import kotlinx.coroutines.launch
 class RealtimeController(
     private val liveFeed: LiveFeed,
     private val dmSocket: DmSocket,
-    private val homeFeed: HomeFeedController,
+    private val homeFeeds: HomeFeeds,
     private val dm: DmController,
     private val notifications: NotificationsController,
     private val session: SessionController,
@@ -56,7 +56,7 @@ class RealtimeController(
     fun start() {
         if (started) return
         started = true
-        homeFeed.mergeHead()
+        homeFeeds.mergeHead()
         connect()
         checkJob = scope.launch {
             while (true) {
@@ -95,9 +95,9 @@ class RealtimeController(
                         feedConnected = false
                         if (BuildConfig.DEBUG) Log.d(TAG, "Feed stream dropped", event.cause)
                     }
-                    is LiveEvent.NewPost -> homeFeed.onNewPost(event.parentId, event.reposted)
-                    is LiveEvent.Changed -> homeFeed.onChanged(event.ids)
-                    LiveEvent.Resync -> homeFeed.mergeHead()
+                    is LiveEvent.NewPost -> homeFeeds.onNewPost(event.parentId, event.reposted)
+                    is LiveEvent.Changed -> homeFeeds.onChanged(event.ids)
+                    LiveEvent.Resync -> homeFeeds.mergeHead()
                     LiveEvent.Account, LiveEvent.Approval -> session.reloadQuietly()
                     LiveEvent.Waitlist -> Unit
                 }

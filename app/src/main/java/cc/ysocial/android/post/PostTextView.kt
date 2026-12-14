@@ -3,7 +3,6 @@ package cc.ysocial.android.post
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -75,6 +74,8 @@ import cc.ysocial.shared.text.PostInline
 import cc.ysocial.shared.text.PostText
 import coil3.compose.AsyncImage
 import com.composables.icons.lucide.R as LucideR
+import cc.ysocial.android.feed.LocalTrackPost
+import cc.ysocial.shared.api.FeedEventType
 
 /**
  * A post's text: Markdown, links as chips with the site's icon and page title, highlighted
@@ -215,6 +216,7 @@ private fun InlineText(inlines: List<PostInline>, path: String, context: TextCon
     val media = LocalPostMedia.current
     val openProfile = LocalOpenProfile.current
     val openTopic = LocalOpenTopic.current
+    val track = LocalTrackPost.current
     val inlineContent = HashMap<String, InlineTextContent>()
     val iconSize = (style.fontSize.value * 0.86f).sp
     var spoilers = 0
@@ -270,7 +272,10 @@ private fun InlineText(inlines: List<PostInline>, path: String, context: TextCon
                         highlight(SPOILER_SHOWN) { inline.children.forEach(::add) }
                     } else {
                         highlight(SPOILER) {
-                            withLink(LinkAnnotation.Clickable("spoiler$index") { context.revealed += index }) {
+                            withLink(LinkAnnotation.Clickable("spoiler$index") {
+                                track(FeedEventType.Spoiler, null, null)
+                                context.revealed += index
+                            }) {
                                 withStyle(SpanStyle(color = Color.Transparent)) { inline.children.forEach(::add) }
                             }
                         }
@@ -426,6 +431,7 @@ private fun Collapsible(enabled: Boolean, lineHeight: TextUnit, content: @Compos
     }
     val limit = with(LocalDensity.current) { (lineHeight * MAX_LINES).toPx() }.toInt()
     var expanded by rememberSaveable { mutableStateOf(false) }
+    val track = LocalTrackPost.current
     var overflows by remember { mutableStateOf(false) }
     val fadePx = with(LocalDensity.current) { lineHeight.toPx() }
     Column {
@@ -461,7 +467,10 @@ private fun Collapsible(enabled: Boolean, lineHeight: TextUnit, content: @Compos
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = ExtraColors.current.mention,
-                modifier = Modifier.padding(top = 4.dp).clickable { expanded = !expanded },
+                modifier = Modifier.padding(top = 4.dp).clickable {
+                    if (!expanded) track(FeedEventType.Expand, null, null)
+                    expanded = !expanded
+                },
             )
         }
     }

@@ -72,8 +72,8 @@ fun MainScreen(
     onSignOut: (() -> Unit)? = null,
     // Something chosen in the menu that opens from the Home tab's header.
     onMenuItem: (HomeMenuItem) -> Unit = {},
-    // The Home tab, given whether the bars are compact and what opens the menu. Previews show the sample feed.
-    homeContent: @Composable (compact: Boolean, onMenuClick: () -> Unit) -> Unit = { compact, onMenuClick ->
+    // The Home tab, given whether the bars are compact, whether it's the one being looked at, and what opens the menu. Previews show the sample feed.
+    homeContent: @Composable (compact: Boolean, active: Boolean, onMenuClick: () -> Unit) -> Unit = { compact, _, onMenuClick ->
         HomeScreen(compact = compact, onMenuClick = onMenuClick)
     },
     // The Messages tab. Previews show a placeholder.
@@ -143,7 +143,7 @@ fun MainScreen(
                         ) { page ->
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 when (tabs[page]) {
-                                    BottomNavTab.Home -> homeContent(navScroll.compact) { scope.launch { menu.open() } }
+                                    BottomNavTab.Home -> homeContent(navScroll.compact, pagerState.settledPage == page && !settingsOpen) { scope.launch { menu.open() } }
                                     BottomNavTab.Messages -> messagesContent()
                                     BottomNavTab.Activity -> activityContent(pagerState.settledPage == page && !settingsOpen)
                                     BottomNavTab.Profile -> profileContent { settingsOpen = true }

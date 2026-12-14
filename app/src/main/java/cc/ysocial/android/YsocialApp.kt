@@ -52,6 +52,10 @@ import cc.ysocial.android.push.PushController
 import cc.ysocial.android.search.RecentSearches
 import cc.ysocial.android.voicechat.VoiceChatController
 import cc.ysocial.shared.api.SearchApi
+import cc.ysocial.android.home.HomeFeeds
+import cc.ysocial.android.home.FollowingPosition
+import cc.ysocial.android.home.TrendingTopics
+import cc.ysocial.android.feed.FeedTracker
 
 /** Holds what lives as long as the process: the API client and the signed-in session. */
 class YsocialApp : Application(), SingletonImageLoader.Factory {
@@ -73,7 +77,7 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
     lateinit var profiles: ProfilesApi
         private set
 
-    lateinit var homeFeed: HomeFeedController
+    lateinit var homeFeeds: HomeFeeds
         private set
 
     lateinit var postInteractions: PostInteractions
@@ -93,6 +97,14 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
         private set
 
     lateinit var feed: FeedApi
+        private set
+
+    /** What's being talked about, above the latest posts. */
+    lateinit var trending: TrendingTopics
+        private set
+
+    /** What the viewer looks at, for those who chose a personalised feed. */
+    lateinit var feedTracker: FeedTracker
         private set
 
     /** When to show "What's new" after an update. */
@@ -156,14 +168,20 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
             auth = SessionAuth.Token(tokenStore),
         )
         val scope = MainScope()
-        posts = PostsApi(httpClient)
         feed = FeedApi(httpClient)
+        feedTracker = FeedTracker({ feed }, scope)
+        posts = PostsApi(httpClient, seenAt = feedTracker::header)
+        trending = TrendingTopics.create(this, feed, scope)
         profiles = ProfilesApi(httpClient)
         // Its own client: the changelog is on GitHub, so the session token must not go along.
         val changelogApi = BuildChangelogApi(HttpClientFactory.create(BuildConfig.CHANGELOG_URL), BuildConfig.CHANGELOG_URL)
         changelog = ChangelogController.create(this, changelogApi, BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME, scope)
         postMedia = PostMedia(BuildConfig.API_URL, httpClient, posts, SongsApi(httpClient), profiles, PostAudioPlayer(this, scope))
-        homeFeed = HomeFeedController(feed, posts, scope)
+        homeFeeds = HomeFeeds(
+            latest = HomeFeedController({ cursor, _ -> feed.latest(cursor) }, posts, scope),
+            following = HomeFeedController(feed::following, posts, scope),
+            position = FollowingPosition.create(this),
+        )
         session = SessionController(
             baseUrl = BuildConfig.API_URL,
             authApi = AuthApi(httpClient, tokenStore),
@@ -213,7 +231,7 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
         realtime = RealtimeController(
             liveFeed = LiveFeed(httpClient),
             dmSocket = DmSocket(httpClient, BuildConfig.API_URL),
-            homeFeed = homeFeed,
+            homeFeeds = homeFeeds,
             dm = dm,
             notifications = notifications,
             session = session,
@@ -226,6 +244,7 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
 
             override fun onStop(owner: LifecycleOwner) {
                 realtime.stop()
+                feedTracker.flush()
                 // Nothing shows what's playing once the app is gone, so it doesn't keep playing.
                 postMedia.audio.pause()
             }

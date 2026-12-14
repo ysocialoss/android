@@ -141,7 +141,7 @@ fun TopicScreen(topic: String, feed: FeedApi, onBack: () -> Unit) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     }
                     items(posts, key = { it.id }) { post ->
-                        PostCard(post = post)
+                        FeedPost(post = post)
                         ProfileDivider()
                     }
                     val failure = error

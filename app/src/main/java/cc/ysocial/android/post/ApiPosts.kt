@@ -4,7 +4,7 @@ import cc.ysocial.shared.contract.User
 import cc.ysocial.shared.contract.Post as ApiPost
 
 /** The shared API's post, as the post components show it. */
-fun ApiPost.toPost() = Post(
+fun ApiPost.toPost(): Post = Post(
     id = id,
     author = author.toAuthor(),
     text = content,
@@ -31,6 +31,8 @@ fun ApiPost.toPost() = Post(
         quote = quote,
         voiceChat = voiceChat,
     ),
+    above = ancestors.map { it.toPost() },
+    selfReply = selfReply?.toPost(),
 )
 
 fun User.toAuthor() = PostAuthor(displayName = displayName, handle = handle, avatarUrl = avatarUrl, id = id)

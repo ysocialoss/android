@@ -48,6 +48,10 @@ data class Post(
     val attachments: PostAttachments = PostAttachments(),
     /** The viewer's own post, shown before the server has it; its id is local. */
     val pending: Boolean = false,
+    /** In lists of topics and search results: the posts above this reply, the first one first. */
+    val above: List<Post> = emptyList(),
+    /** In feeds: the author's own first reply to it. */
+    val selfReply: Post? = null,
 )
 
 /** What a post carries besides its text. A post has at most one of [gif], [voice], [song] and [poll]. */

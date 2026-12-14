@@ -78,6 +78,10 @@ import cc.ysocial.shared.contract.SongLink
 import kotlinx.coroutines.launch
 import coil3.compose.AsyncImage
 import com.composables.icons.lucide.R as LucideR
+import android.os.SystemClock
+import kotlinx.coroutines.awaitCancellation
+import cc.ysocial.android.feed.LocalTrackPost
+import cc.ysocial.shared.api.FeedEventType
 
 /**
  * A voice message or audio file: round play button, green waveform (tap or drag to seek) and
@@ -94,6 +98,16 @@ internal fun VoiceAttachment(voice: PostVoice, pending: Boolean, modifier: Modif
     val positionMs = if (current) audio.positionMs else 0L
     val progress = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     val failed = audio.failed == url
+    val track = LocalTrackPost.current
+    LaunchedEffect(playing) {
+        if (!playing) return@LaunchedEffect
+        val since = SystemClock.elapsedRealtime()
+        try {
+            awaitCancellation()
+        } finally {
+            track(FeedEventType.VoicePlay, SystemClock.elapsedRealtime() - since, null)
+        }
+    }
     val label = if (voice.isAudioFile) voice.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.post_audio) else stringResource(R.string.post_voice_message)
     val speech = !voice.isAudioFile
     Column(

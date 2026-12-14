@@ -112,6 +112,8 @@ fun ShareSheet(
     suggestions: SuggestionsApi,
     /** Opens "Share as image" for the target's post, once the sheet is gone. */
     onShareImage: (Post) -> Unit,
+    /** The link was copied, sent, or handed to another app. */
+    onShared: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -189,6 +191,7 @@ fun ShareSheet(
                         is Recipient.Group -> session.send(recipient.chat.id, device, DmPayload(text))
                     }
                     sent[recipient.id] = true
+                    onShared()
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (failure: Exception) {
@@ -225,6 +228,7 @@ fun ShareSheet(
                     Tile(caption = stringResource(if (copied) R.string.share_copied else R.string.share_copy_link), onClick = {
                         clipboard.setText(AnnotatedString(target.link))
                         copied = true
+                        onShared()
                     }) {
                         Circle {
                             Icon(
@@ -243,7 +247,7 @@ fun ShareSheet(
                     }
                 }
                 item(key = "apps") {
-                    Tile(caption = stringResource(R.string.share_apps), onClick = { shareLink(context, target.link) }) {
+                    Tile(caption = stringResource(R.string.share_apps), onClick = { shareLink(context, target.link); onShared() }) {
                         Circle { Icon(painterResource(LucideR.drawable.lucide_ic_share_2), null) }
                     }
                 }
