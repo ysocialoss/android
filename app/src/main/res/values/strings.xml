@@ -1167,4 +1167,24 @@
     <string name="dm_search_empty">No messages match.</string>
     <string name="dm_message_gone">That message is no longer there.</string>
     <string name="dm_new_messages">New messages</string>
+    <string name="emoji_search">Search emoji</string>
+    <string name="emoji_none">No emoji found.</string>
+    <string name="emoji_smileys">Smileys and emotion</string>
+    <string name="emoji_people">People and body</string>
+    <string name="emoji_animals">Animals and nature</string>
+    <string name="emoji_food">Food and drink</string>
+    <string name="emoji_travel">Travel and places</string>
+    <string name="emoji_activities">Activities</string>
+    <string name="emoji_objects">Objects</string>
+    <string name="emoji_symbols">Symbols</string>
+    <string name="emoji_flags">Flags</string>
+    <string name="dm_more_reactions">More reactions</string>
+    <string name="dm_info">Message info</string>
+    <string name="dm_info_sent">Sent %1$s</string>
+    <string name="dm_info_read">Read by</string>
+    <string name="dm_info_unread">Not read yet</string>
+    <string name="dm_info_note">People who turned read receipts off show here too.</string>
+    <string name="dm_info_off">You turned read receipts off, so you can\'t see who has read your messages.</string>
+    <string name="dm_attachment_remove">Remove attachment</string>
+    <string name="dm_message_actions">Message actions</string>
 </resources>

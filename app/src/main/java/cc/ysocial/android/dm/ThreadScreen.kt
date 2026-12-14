@@ -6,11 +6,9 @@ import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -101,6 +99,29 @@ import androidx.compose.ui.graphics.Color
 import cc.ysocial.android.post.MessageTextView
 import cc.ysocial.shared.contract.PostMention
 import kotlinx.coroutines.delay
+import android.text.format.Formatter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
+import cc.ysocial.android.post.composer.ImageCropDialog
+import cc.ysocial.android.post.composer.MentionSuggestions
+import cc.ysocial.android.post.menu.LocalPostMenu
+import cc.ysocial.android.post.menu.PostMenuController
+import cc.ysocial.android.ui.components.EmojiPickerSheet
+import cc.ysocial.shared.composer.MentionQuery
+import coil3.compose.AsyncImage
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material3.ListItemDefaults
 
 /** Quick reactions, like the web client's. */
 private val reactionChoices = listOf("👍", "❤️", "😂", "🎉", "😮", "🙏", "👀")
@@ -128,6 +149,8 @@ fun ThreadScreen(
     var viewing by remember { mutableStateOf<MessageFile?>(null) }
     var saving by remember { mutableStateOf<MessageFile?>(null) }
     var actionsFor by remember { mutableStateOf<DmMessage?>(null) }
+    var infoFor by remember { mutableStateOf<String?>(null) }
+    var reactingTo by remember { mutableStateOf<String?>(null) }
     var saveError by remember { mutableStateOf<String?>(null) }
 
     BackHandler {
@@ -234,7 +257,23 @@ fun ThreadScreen(
             thread = thread,
             own = message.senderId == thread.selfId,
             canInteract = context?.let { it.inviteStatus == InviteStatus.Accepted || it.isGroup } ?: false,
+            reports = LocalPostMenu.current,
+            onInfo = { infoFor = message.id },
+            onMoreEmoji = { reactingTo = message.id },
             onDismiss = { actionsFor = null },
+        )
+    }
+    // By id: reads and reactions change the message meanwhile.
+    thread.messages.find { it.id == infoFor }?.let { message ->
+        if (context != null) MessageInfoSheet(message, context, dm.preferences?.readReceipts != false) { infoFor = null }
+    }
+    thread.messages.find { it.id == reactingTo }?.let { message ->
+        EmojiPickerSheet(
+            onPick = {
+                reactingTo = null
+                thread.react(message, it)
+            },
+            onDismiss = { reactingTo = null },
         )
     }
     viewing?.let { file ->
@@ -490,7 +529,6 @@ private fun OutgoingRow(message: OutgoingMessage, thread: ThreadController) {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageRow(
     message: DmMessage,
@@ -532,7 +570,7 @@ private fun MessageRow(
             .fillMaxWidth()
             .padding(top = if (showAvatar && !own) 6.dp else 0.dp)
             .background(glow, RoundedCornerShape(14.dp))
-            .combinedClickable(enabled = message.payload != null, onClick = {}, onLongClick = onActions),
+            .then(if (message.payload != null) Modifier.holdAnywhere(stringResource(R.string.dm_message_actions), onActions) else Modifier),
     ) {
         if (!own) {
             if (showAvatar) UserAvatar(context.avatarOf(message.senderId), Modifier.size(AvatarSize))
@@ -631,6 +669,45 @@ private fun MessageRow(
             }
         }
     }
+}
+
+/** A long press on anything inside, also on links and buttons, which then don't get the tap. */
+@Composable
+private fun Modifier.holdAnywhere(label: String, onHold: () -> Unit): Modifier {
+    val haptics = LocalHapticFeedback.current
+    val hold by rememberUpdatedState(onHold)
+    return this
+        .semantics {
+            onLongClick(label) {
+                hold()
+                true
+            }
+        }
+        .pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val held = try {
+                    withTimeout(viewConfiguration.longPressTimeoutMillis) {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val moved = event.changes.any { (it.position - down.position).getDistance() > viewConfiguration.touchSlop }
+                            if (moved || event.changes.size > 1 || event.changes.none { it.pressed }) break
+                        }
+                        false
+                    }
+                } catch (_: PointerEventTimeoutCancellationException) {
+                    true
+                }
+                if (held) {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    hold()
+                    do {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        event.changes.forEach { it.consume() }
+                    } while (event.changes.any { it.pressed })
+                }
+            }
+        }
 }
 
 private val AvatarSize = 32.dp
@@ -748,7 +825,16 @@ private fun Caption(text: String, own: Boolean, center: Boolean = false) {
 /** Long press on a message: react, reply, copy, edit, delete. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MessageActionsSheet(message: DmMessage, thread: ThreadController, own: Boolean, canInteract: Boolean, onDismiss: () -> Unit) {
+private fun MessageActionsSheet(
+    message: DmMessage,
+    thread: ThreadController,
+    own: Boolean,
+    canInteract: Boolean,
+    reports: PostMenuController?,
+    onInfo: () -> Unit,
+    onMoreEmoji: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     val clipboard = LocalClipboardManager.current
     val payload = message.payload ?: return
     val mine = message.reactions.firstOrNull { it.userId == thread.selfId }?.emoji
@@ -760,7 +846,7 @@ private fun MessageActionsSheet(message: DmMessage, thread: ThreadController, ow
                     reactionChoices.forEach { emoji ->
                         Box(
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(40.dp)
                                 .clip(CircleShape)
                                 .background(if (emoji == mine) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant)
                                 .clickable {
@@ -770,9 +856,26 @@ private fun MessageActionsSheet(message: DmMessage, thread: ThreadController, ow
                             contentAlignment = Alignment.Center,
                         ) { Text(emoji, fontSize = 22.sp) }
                     }
+                    // Any other emoji; the viewer's own one shows here if it's not among the quick ones.
+                    val other = mine?.takeIf { it !in reactionChoices }
+                    Box(
+                        Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(if (other != null) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable {
+                                onMoreEmoji()
+                                onDismiss()
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (other != null) Text(other, fontSize = 22.sp)
+                        else Icon(painterResource(LucideR.drawable.lucide_ic_smile_plus), stringResource(R.string.dm_more_reactions), Modifier.size(20.dp))
+                    }
                 }
             }
             ListItem(
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 headlineContent = { Text(stringResource(R.string.dm_reply)) },
                 leadingContent = { Icon(painterResource(LucideR.drawable.lucide_ic_reply), null) },
                 modifier = Modifier.clickable {
@@ -783,6 +886,7 @@ private fun MessageActionsSheet(message: DmMessage, thread: ThreadController, ow
             )
             if (payload.text.isNotBlank()) {
                 ListItem(
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     headlineContent = { Text(stringResource(R.string.dm_copy_text)) },
                     leadingContent = { Icon(painterResource(LucideR.drawable.lucide_ic_copy), null) },
                     modifier = Modifier.clickable {
@@ -791,8 +895,30 @@ private fun MessageActionsSheet(message: DmMessage, thread: ThreadController, ow
                     },
                 )
             }
+            if (own) {
+                ListItem(
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    headlineContent = { Text(stringResource(R.string.dm_info)) },
+                    leadingContent = { Icon(painterResource(LucideR.drawable.lucide_ic_info), null) },
+                    modifier = Modifier.clickable {
+                        onInfo()
+                        onDismiss()
+                    },
+                )
+            } else if (reports != null) {
+                ListItem(
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    headlineContent = { Text(stringResource(R.string.report_message), color = MaterialTheme.colorScheme.error) },
+                    leadingContent = { Icon(painterResource(LucideR.drawable.lucide_ic_flag), null, tint = MaterialTheme.colorScheme.error) },
+                    modifier = Modifier.clickable {
+                        reports.startReport(thread.report(message))
+                        onDismiss()
+                    },
+                )
+            }
             if (own && payload.voice == null) {
                 ListItem(
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     headlineContent = { Text(stringResource(R.string.dm_edit)) },
                     leadingContent = { Icon(painterResource(LucideR.drawable.lucide_ic_pencil), null) },
                     modifier = Modifier.clickable {
@@ -803,6 +929,7 @@ private fun MessageActionsSheet(message: DmMessage, thread: ThreadController, ow
             }
             if (own) {
                 ListItem(
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     headlineContent = { Text(stringResource(R.string.dm_delete_for_everyone), color = MaterialTheme.colorScheme.error) },
                     leadingContent = { Icon(painterResource(LucideR.drawable.lucide_ic_trash_2), null, tint = MaterialTheme.colorScheme.error) },
                     modifier = Modifier.clickable { confirmDelete = true },
@@ -874,7 +1001,17 @@ private fun Banner(text: String, actions: @Composable () -> Unit = {}) {
 private fun Composer(thread: ThreadController, context: ConversationContext, dm: DmController, onTyping: () -> Unit) {
     val appContext = LocalContext.current
     val scope = rememberCoroutineScope()
-    var text by rememberSaveable { mutableStateOf("") }
+    // What was typed stays when the chat is left.
+    val draft = remember(context.id) { dm.draft(context.id) }
+    var field by rememberSaveable(context.id, stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(draft.text, TextRange(draft.text.length)))
+    }
+    val text = field.text
+    val attached = draft.file
+    var cropping by remember { mutableStateOf(false) }
+    fun write(value: String) {
+        field = TextFieldValue(value, TextRange(value.length))
+    }
     var lastTyping by remember { mutableLongStateOf(0L) }
     var menu by remember { mutableStateOf(false) }
     var gifs by remember { mutableStateOf(false) }
@@ -886,7 +1023,8 @@ private fun Composer(thread: ThreadController, context: ConversationContext, dm:
 
     // Editing puts the message's text in the field.
     LaunchedEffect(editing?.id) {
-        if (editing != null) text = editing.payload?.text.orEmpty()
+        // Leaving the edit brings the draft back.
+        if (editing != null) write(editing.payload?.text.orEmpty()) else if (text != draft.text) write(draft.text)
     }
 
     fun pick(uri: android.net.Uri?, asPhoto: Boolean) {
@@ -895,8 +1033,7 @@ private fun Composer(thread: ThreadController, context: ConversationContext, dm:
             try {
                 val file = DmMedia.read(appContext, uri, asPhoto)
                 pickError = null
-                thread.sendFile(file, caption = text)
-                text = ""
+                draft.file = file
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (failure: Exception) {
@@ -925,7 +1062,8 @@ private fun Composer(thread: ThreadController, context: ConversationContext, dm:
     // The limit counts the encoded message, reply and attachment included.
     val encoded = (editing?.payload?.copy(text = text.trim()) ?: DmPayload(text.trim(), replying?.id)).encode()
     val tooLong = encoded.encodeToByteArray().size > ThreadController.BYTE_LIMIT
-    val canSend = !tooLong && (text.isNotBlank() || editing?.payload?.copy(text = "")?.hasContent == true)
+    val canSend = !tooLong &&
+        (text.isNotBlank() || (if (editing == null) attached != null else editing.payload?.copy(text = "")?.hasContent == true))
     val active = recorder
 
     Column(Modifier.fillMaxWidth()) {
@@ -935,10 +1073,7 @@ private fun Composer(thread: ThreadController, context: ConversationContext, dm:
                 name = stringResource(R.string.dm_editing),
                 summary = editing.payload?.summary().orEmpty(),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                onClose = {
-                    thread.stopEditing()
-                    text = ""
-                },
+                onClose = thread::stopEditing,
             )
             replying != null -> ReplyQuote(
                 name = context.nameOf(replying.senderId) ?: stringResource(R.string.someone),
@@ -963,6 +1098,24 @@ private fun Composer(thread: ThreadController, context: ConversationContext, dm:
                 },
             )
             return@Column
+        }
+        if (attached != null && editing == null) {
+            AttachedFile(attached, onCrop = { cropping = true }, onRemove = { draft.file = null })
+        }
+        // Who "@…" could mean, in groups.
+        val mention = if (context.isGroup && field.selection.collapsed) MentionQuery.at(text, field.selection.start) else null
+        val people = if (mention == null) emptyList() else context.others.map { it.toUser() }.filter { person ->
+            person.handle.startsWith(mention.query, ignoreCase = true) ||
+                person.displayName.split(' ').any { it.startsWith(mention.query, ignoreCase = true) }
+        }
+        if (mention != null && people.isNotEmpty()) {
+            Box(Modifier.padding(horizontal = 8.dp)) {
+                MentionSuggestions(people, onPick = { person ->
+                    val done = mention.complete(text, person.handle)
+                    field = TextFieldValue(done.text, TextRange(done.caret))
+                    if (editing == null) draft.text = done.text
+                })
+            }
         }
         Row(modifier = Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.Bottom) {
             if (editing == null) {
@@ -1007,9 +1160,11 @@ private fun Composer(thread: ThreadController, context: ConversationContext, dm:
                 }
             }
             OutlinedTextField(
-                value = text,
-                onValueChange = {
-                    text = it
+                value = field,
+                onValueChange = { value ->
+                    val it = value.text
+                    field = value
+                    if (editing == null) draft.text = it
                     // The server takes one typing frame every two seconds.
                     val now = System.currentTimeMillis()
                     if (editing == null && it.isNotBlank() && now - lastTyping > 2_500) {
@@ -1023,7 +1178,7 @@ private fun Composer(thread: ThreadController, context: ConversationContext, dm:
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.weight(1f),
             )
-            if (text.isBlank() && editing == null) {
+            if (text.isBlank() && editing == null && attached == null) {
                 IconButton(
                     onClick = {
                         val granted = ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -1036,8 +1191,14 @@ private fun Composer(thread: ThreadController, context: ConversationContext, dm:
             } else {
                 IconButton(
                     onClick = {
-                        thread.sendText(text)
-                        text = ""
+                        if (editing != null) {
+                            thread.sendText(text)
+                        } else {
+                            if (attached != null) thread.sendFile(attached, caption = text) else thread.sendText(text)
+                            draft.file = null
+                            draft.text = ""
+                            write("")
+                        }
                         lastTyping = 0
                     },
                     enabled = canSend && !thread.busy,
@@ -1051,6 +1212,16 @@ private fun Composer(thread: ThreadController, context: ConversationContext, dm:
             }
         }
     }
+    if (cropping && attached != null) {
+        ImageCropDialog(
+            load = { withContext(Dispatchers.Default) { DmMedia.decode(attached.bytes) } },
+            onSave = { bitmap ->
+                cropping = false
+                scope.launch { DmMedia.cropped(bitmap, attached.name)?.let { draft.file = it } }
+            },
+            onDismiss = { cropping = false },
+        )
+    }
     if (gifs) {
         GifPickerSheet(dm.gifs, dm.baseUrl, onPick = {
             gifs = false
@@ -1062,5 +1233,48 @@ private fun Composer(thread: ThreadController, context: ConversationContext, dm:
             poll = false
             thread.sendPoll(it)
         }, onDismiss = { poll = false })
+    }
+}
+
+/** A picked file above the composer, to look at before it's sent: photos can be cropped. */
+@Composable
+private fun AttachedFile(file: PreparedFile, onCrop: () -> Unit, onRemove: () -> Unit) {
+    val photo = file.mime.startsWith("image/")
+    val appContext = LocalContext.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+            .padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (photo) {
+            AsyncImage(
+                model = file.bytes,
+                contentDescription = stringResource(R.string.dm_photo),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(72.dp).clip(RoundedCornerShape(10.dp)),
+            )
+        } else {
+            Box(
+                Modifier.size(44.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center,
+            ) { Icon(painterResource(LucideR.drawable.lucide_ic_file_text), null) }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(file.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                Formatter.formatShortFileSize(appContext, file.bytes.size.toLong()),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (photo && file.mime != "image/gif" && file.mime != "image/svg+xml") {
+            IconButton(onClick = onCrop) { Icon(painterResource(LucideR.drawable.lucide_ic_crop), stringResource(R.string.crop_image), Modifier.size(20.dp)) }
+        }
+        IconButton(onClick = onRemove) { Icon(painterResource(LucideR.drawable.lucide_ic_x), stringResource(R.string.dm_attachment_remove), Modifier.size(20.dp)) }
     }
 }

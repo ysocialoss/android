@@ -40,6 +40,12 @@ sealed interface DmState {
     data class Device(val device: DeviceState) : DmState
 }
 
+/** An unsent message: its text, and the file to send with it. */
+class Draft {
+    var text by mutableStateOf("")
+    var file by mutableStateOf<PreparedFile?>(null)
+}
+
 /** Something changed in a conversation; an open thread loads what's new. Null: anything may have. */
 data class ConversationChange(val id: String?, val messageId: String? = null)
 
@@ -137,6 +143,8 @@ class DmController(
         backfillJob?.cancel()
         backfillKey = null
         typing.clear()
+        drafts.clear()
+        historyShared.clear()
         unreadJob?.cancel()
         unreadCount = 0
         unreadKnown = false
@@ -424,6 +432,11 @@ class DmController(
         openInfo = info
         openConversationId = id
     }
+
+    private val drafts = HashMap<String, Draft>()
+
+    /** What's typed in a conversation but not sent yet; kept while the app runs. */
+    fun draft(conversationId: String): Draft = drafts.getOrPut(conversationId) { Draft() }
 
     private val historyShared = HashSet<String>()
 

@@ -60,6 +60,15 @@ object DmMedia {
         PreparedFile(bytes, name, mime, bounds?.first, bounds?.second)
     }
 
+    /** A cropped photo, ready to send. Frees [bitmap]. */
+    suspend fun cropped(bitmap: Bitmap, name: String): PreparedFile? = withContext(Dispatchers.Default) {
+        try {
+            encodeWebp(bitmap, QUALITY)?.let { PreparedFile(it, "${name.substringBeforeLast('.').ifBlank { "photo" }}.webp", "image/webp", bitmap.width, bitmap.height) }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
     private fun dimensions(bytes: ByteArray): Pair<Int, Int>? {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)

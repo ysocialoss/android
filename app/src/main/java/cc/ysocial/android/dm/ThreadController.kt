@@ -28,6 +28,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import cc.ysocial.android.post.menu.ReportSubject
+import cc.ysocial.shared.api.ReportedMessage
 
 /** A file picked to send, already read (and photos re-encoded) by [DmMedia]. */
 class PreparedFile(
@@ -423,6 +425,15 @@ class ThreadController(
 
     private fun replace(message: DmMessage) {
         messages = messages.map { if (it.id == message.id) message else it }
+    }
+
+    /** What to report about a message: it, and up to five the same person wrote before. */
+    fun report(message: DmMessage): ReportSubject.Message {
+        fun DmMessage.reported() = ReportedMessage(id, payload?.summary().orEmpty())
+        val before = messages
+            .filter { it.senderId == message.senderId && it.payload != null && it.sequenceNumber < message.sequenceNumber }
+            .takeLast(5)
+        return ReportSubject.Message(conversationId, message.reported(), before.map { it.reported() })
     }
 
     // ---- Attachments and previews ----
