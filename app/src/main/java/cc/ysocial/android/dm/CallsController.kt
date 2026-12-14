@@ -110,19 +110,28 @@ class CallsController(
         }
     }
 
+    /** How long the chat's call still rings for the viewer, asked now. Null when it doesn't. */
+    suspend fun ringing(conversationId: String): Long? = try {
+        api.calls().find { it.conversationId == conversationId }?.myRingMs?.takeIf { it > 0 }
+    } catch (_: ApiError) {
+        null
+    }
+
     /** Stops ringing here: it was answered or declined. */
     fun quiet(conversationId: String) {
         loaded.filter { it.call.conversationId == conversationId }.forEach { answered += it.call.id }
         show()
     }
 
-    fun decline(conversationId: String) {
+    fun decline(conversationId: String, then: () -> Unit = {}) {
         quiet(conversationId)
         scope.launch {
             try {
                 api.decline(conversationId)
             } catch (_: ApiError) {
                 // It stops ringing by itself.
+            } finally {
+                then()
             }
         }
     }

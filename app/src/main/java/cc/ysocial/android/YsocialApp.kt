@@ -75,6 +75,9 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
             }
             .build()
 
+    /** Work that outlives a screen. */
+    val scope = MainScope()
+
     lateinit var httpClient: HttpClient
         private set
 
@@ -182,7 +185,6 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
             baseUrl = BuildConfig.API_URL,
             auth = SessionAuth.Token(tokenStore),
         )
-        val scope = MainScope()
         feed = FeedApi(httpClient)
         feedTracker = FeedTracker({ feed }, scope)
         posts = PostsApi(httpClient, seenAt = feedTracker::header)

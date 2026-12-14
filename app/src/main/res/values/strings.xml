@@ -1243,4 +1243,6 @@
     <string name="voice_devices_loud">Loudspeaker</string>
     <string name="voice_devices_earpiece">Earpiece</string>
     <string name="voice_devices_wired">Wired headset</string>
+    <string name="dm_label_gif">GIF</string>
+    <string name="push_channel_calls">Calls</string>
 </resources>

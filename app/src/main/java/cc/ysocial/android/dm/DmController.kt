@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
 import cc.ysocial.shared.api.SuggestionsApi
 import cc.ysocial.shared.dm.ConversationContext
+import cc.ysocial.shared.dm.OpenedNotification
 
 sealed interface DmState {
     /** Signed out, or the account can't message (waitlisted or banned). */
@@ -154,6 +155,19 @@ class DmController(
             refresh()
             refreshUnread()
         }
+    }
+
+    /**
+     * Reads the message a notification is about with this phone's keys, also before the app was
+     * opened. Null when that isn't possible: then nobody learns more than "New message".
+     */
+    suspend fun preview(notificationId: String, userId: String): OpenedNotification? = try {
+        val device = trust.localDevice(userId)
+        if (device == null) null else (session?.takeIf { it.userId == userId } ?: DmSession(api, trust, userId)).openNotification(notificationId, device)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
     }
 
     /** Counts the unread messages again; several calls in a row count once. */

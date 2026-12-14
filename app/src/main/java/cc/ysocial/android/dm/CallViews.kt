@@ -71,6 +71,7 @@ import cc.ysocial.android.voicechat.VoiceChatController
 import cc.ysocial.android.voicechat.VoiceChatTarget
 import cc.ysocial.shared.contract.User
 import com.composables.icons.lucide.R as LucideR
+import cc.ysocial.android.push.PushNotification
 
 /** The calls in the viewer's chats. Null in previews. */
 val LocalCalls = staticCompositionLocalOf<CallsController?> { null }
@@ -185,6 +186,8 @@ fun IncomingCall(calls: CallsController, voiceChat: VoiceChatController, dm: DmC
     val title = conversation?.let { conversationTitle(it, selfId) } ?: caller.displayName
     val context = LocalContext.current
     DisposableEffect(call.id) {
+        // It may have rung as a notification until the app was opened.
+        PushNotification.clear(context, call.conversationId)
         val stop = AppSounds.ring(context.applicationContext)
         onDispose { stop() }
     }

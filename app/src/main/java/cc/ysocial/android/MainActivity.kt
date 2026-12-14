@@ -125,6 +125,7 @@ import cc.ysocial.android.navigation.ShowTab
 import cc.ysocial.android.dm.CallsController
 import cc.ysocial.android.dm.IncomingCall
 import cc.ysocial.android.dm.LocalCalls
+import cc.ysocial.android.dm.title
 
 // Same scrims enableEdgeToEdge() uses by default for 3-button navigation.
 private val LightNavScrim = android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
@@ -351,20 +352,30 @@ private fun AuthGate(
         session.reloadQuietly()
         homeFeeds.mergeHead()
     }
+    // An open chat needs no notification anymore.
+    val openChat = dm.openConversationId
+    LaunchedEffect(openChat) { if (openChat != null) PushNotification.clear(context, openChat) }
     // From a tapped notification. Conversations open once this phone's keys are read.
     val dmIsReady = dm.ready != null
-    LaunchedEffect(opening, active != null, dmIsReady) {
+    LaunchedEffect(opening, active != null, dmIsReady, dm.conversationsLoaded) {
         when {
             opening == null || active == null -> return@LaunchedEffect
             opening is OpenTarget.Post -> openPost(opening.id)
             opening is OpenTarget.Profile -> openProfile(opening.handle)
             opening is OpenTarget.Messages -> {
-                if (!dmIsReady) return@LaunchedEffect
+                // Joining a call also says whose it is.
+                if (!dmIsReady || opening.answer && !dm.conversationsLoaded) return@LaunchedEffect
                 // Nothing over the chat.
                 postStack.clear()
                 searchOpen = false
                 savedOpen = false
-                opening.conversationId?.let(dm::open)
+                opening.conversationId?.let { id ->
+                    dm.open(id)
+                    if (opening.answer) {
+                        calls.quiet(id)
+                        voiceChat.request(VoiceChatTarget.call(id, dm.conversations.find { it.id == id }?.title(context, active.user.id).orEmpty(), start = false))
+                    }
+                }
             }
         }
         onOpened()

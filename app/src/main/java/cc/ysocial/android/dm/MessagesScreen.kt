@@ -76,6 +76,8 @@ import cc.ysocial.android.post.LocalOpenProfile
 import cc.ysocial.android.post.menu.MenuRow
 import kotlinx.coroutines.launch
 import androidx.compose.ui.res.pluralStringResource
+import android.content.Context
+import androidx.compose.ui.platform.LocalContext
 
 /** Why the Messages tab can't show conversations, if it can't. */
 enum class MessagesAccess { SignedOut, Waitlisted, Allowed }
@@ -503,11 +505,13 @@ private fun ConversationRow(
 }
 
 /** The group's name, or who's in it besides the viewer. */
+fun Conversation.title(context: Context, selfId: String): String =
+    name
+        ?: peer?.displayName
+        ?: members.filter { it.id != selfId }.joinToString(", ") { it.displayName }.ifEmpty { context.getString(R.string.group_chat) }
+
 @Composable
-fun conversationTitle(conversation: Conversation, selfId: String): String =
-    conversation.name
-        ?: conversation.peer?.displayName
-        ?: conversation.members.filter { it.id != selfId }.joinToString(", ") { it.displayName }.ifEmpty { stringResource(R.string.group_chat) }
+fun conversationTitle(conversation: Conversation, selfId: String): String = conversation.title(LocalContext.current, selfId)
 
 /** A centered message with an icon, optional title, a code to compare, and actions. */
 @Composable
