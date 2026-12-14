@@ -52,13 +52,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cc.ysocial.android.R
 import cc.ysocial.android.navigation.LocalFloatingNavPadding
 import cc.ysocial.android.post.timeAgo
 import cc.ysocial.android.ui.components.GroupAvatar
-import cc.ysocial.android.ui.components.UserAvatar
 import cc.ysocial.shared.dm.ApprovalRequest
 import cc.ysocial.shared.dm.Conversation
 import cc.ysocial.shared.dm.DeviceState
@@ -66,6 +64,7 @@ import cc.ysocial.shared.dm.DmCrypto
 import cc.ysocial.shared.dm.InviteStatus
 import com.composables.icons.lucide.R as LucideR
 import cc.ysocial.android.ui.components.PaintedName
+import cc.ysocial.android.presence.StatusAvatar
 
 /** Why the Messages tab can't show conversations, if it can't. */
 enum class MessagesAccess { SignedOut, Waitlisted, Allowed }
@@ -297,7 +296,7 @@ private fun ConversationRow(conversation: Conversation, selfId: String, typing: 
         if (conversation.isGroup) {
             GroupAvatar(conversation.members.filter { it.id != selfId }.map { it.avatarUrl }, Modifier.size(44.dp))
         } else {
-            UserAvatar(conversation.peer?.avatarUrl, Modifier.size(44.dp))
+            StatusAvatar(conversation.peer?.avatarUrl, conversation.peer?.id, 44.dp)
         }
         Spacer(Modifier.size(12.dp))
         Column(modifier = Modifier.weight(1f)) {

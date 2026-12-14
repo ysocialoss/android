@@ -56,6 +56,9 @@ import cc.ysocial.android.home.HomeFeeds
 import cc.ysocial.android.home.FollowingPosition
 import cc.ysocial.android.home.TrendingTopics
 import cc.ysocial.android.feed.FeedTracker
+import cc.ysocial.android.presence.PresenceController
+import cc.ysocial.shared.api.PresenceApi
+import coil3.svg.SvgDecoder
 
 /** Holds what lives as long as the process: the API client and the signed-in session. */
 class YsocialApp : Application(), SingletonImageLoader.Factory {
@@ -64,6 +67,7 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
             .components {
+                add(SvgDecoder.Factory())
                 if (Build.VERSION.SDK_INT >= 28) add(AnimatedImageDecoder.Factory()) else add(GifDecoder.Factory())
             }
             .build()
@@ -143,6 +147,10 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
 
     /** This phone's push notifications. */
     lateinit var push: PushController
+        private set
+
+    /** The viewer's status, and their friends'. */
+    lateinit var presence: PresenceController
         private set
 
     /** The voice chat this phone is in. */
@@ -228,6 +236,7 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
             deviceKind = if (resources.configuration.smallestScreenWidthDp >= 600) "tablet" else "phone",
         )
         notifications = NotificationsController(NotificationsApi(httpClient), scope)
+        presence = PresenceController(PresenceApi(httpClient), scope)
         realtime = RealtimeController(
             liveFeed = LiveFeed(httpClient),
             dmSocket = DmSocket(httpClient, BuildConfig.API_URL),
@@ -236,6 +245,7 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
             notifications = notifications,
             session = session,
             scope = scope,
+            presence = presence,
         )
         // Realtime only while some screen of the app is visible; it catches up when it's back.
         // Per process, not per activity: the launcher aliases can briefly run a second instance.

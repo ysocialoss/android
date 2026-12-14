@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -67,6 +66,10 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.semantics.selected
+import cc.ysocial.android.presence.LocalPresence
+import cc.ysocial.android.presence.StatusIndicator
 
 // Styling from the web's mobile navigation: web/src/components/ui/floating-navigation.tsx and
 // web/src/components/layout/mobile-navigation.tsx. The bar is dark glass in both themes.
@@ -175,6 +178,8 @@ fun FloatingNavigation(
     /** The content behind the bar, marked with Modifier.hazeSource, so the glass can blur it. */
     hazeState: HazeState,
     modifier: Modifier = Modifier,
+    /** The profile tab was held: sets the status. */
+    onProfileHold: () -> Unit = {},
     /** The signed-in user; null when signed out, which shows the plain user icon like the web. */
     profile: NavProfile? = null,
     /** How much is unread on a tab; 0 shows no badge. */
@@ -222,6 +227,7 @@ fun FloatingNavigation(
                         onClick = { onSelect(index) },
                         profile = if (tab == BottomNavTab.Profile) profile else null,
                         badge = badges(tab),
+                        onHold = if (tab == BottomNavTab.Profile && profile != null) onProfileHold else null,
                     )
                 }
             }
@@ -232,7 +238,7 @@ fun FloatingNavigation(
 }
 
 @Composable
-private fun NavItem(tab: BottomNavTab, active: Boolean, onClick: () -> Unit, profile: NavProfile? = null, badge: Int = 0) {
+private fun NavItem(tab: BottomNavTab, active: Boolean, onClick: () -> Unit, profile: NavProfile? = null, badge: Int = 0, onHold: (() -> Unit)? = null) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     // group-active:scale-90, duration-300 ease-out
@@ -251,13 +257,15 @@ private fun NavItem(tab: BottomNavTab, active: Boolean, onClick: () -> Unit, pro
         modifier = Modifier
             // Not clipped to the circle, which would cut the badge.
             .size(ItemSize)
-            .selectable(
-                selected = active,
+            .combinedClickable(
                 interactionSource = interaction,
                 indication = null,
                 role = Role.Tab,
+                onLongClickLabel = if (onHold != null) stringResource(R.string.status_set) else null,
+                onLongClick = onHold,
                 onClick = onClick,
-            ),
+            )
+            .semantics { this.selected = active },
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -268,6 +276,16 @@ private fun NavItem(tab: BottomNavTab, active: Boolean, onClick: () -> Unit, pro
         ) {
             if (profile != null) {
                 NavAvatar(profile = profile, label = label)
+                LocalPresence.current?.takeIf { it.viewerId != null }?.let { presence ->
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .offset(x = 3.dp, y = 3.dp)
+                            .size(12.dp)
+                            .background(BadgeRing, CircleShape)
+                            .padding(2.dp),
+                    ) { StatusIndicator(presence.chosen, Modifier.fillMaxSize()) }
+                }
             } else {
                 Icon(
                     painter = painterResource(tab.icon),

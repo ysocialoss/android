@@ -1098,4 +1098,40 @@
     <string name="name_paints">Name paints</string>
     <string name="name_paints_off">Disable name paints</string>
     <string name="name_paints_still">Disable name paint animations</string>
+    <string name="status_online">Online</string>
+    <string name="status_idle">Idle</string>
+    <string name="status_dnd">Do Not Disturb</string>
+    <string name="status_offline">Offline</string>
+    <string name="status_online_hint">Switches to Idle or Offline on its own.</string>
+    <string name="status_idle_hint">Show as away.</string>
+    <string name="status_dnd_hint">No pushes or ringing.</string>
+    <string name="status_offline_hint">Appear offline.</string>
+    <string name="status_set">Set your status</string>
+    <string name="badges">Badges</string>
+    <string name="badge_contributor">Contributor · %1$s</string>
+    <plurals name="badge_contributions">
+        <item quantity="one">%1$s contribution to ysocial on GitHub</item>
+        <item quantity="other">%1$s contributions to ysocial on GitHub</item>
+    </plurals>
+    <string name="profile_website">Website</string>
+    <string name="twitch_live">Live on Twitch</string>
+    <string name="twitch_live_short">Live</string>
+    <string name="ban_reason">Reason</string>
+    <string name="ban_when">When</string>
+    <string name="ban_by">Banned by</string>
+    <string name="moderation_team">Moderation team</string>
+    <string name="friends">Friends</string>
+    <string name="profile_picture_open">Open profile picture</string>
+    <string name="message_person">Message</string>
+    <string name="messages_not_ready">Finish setting up Messages first.</string>
+    <string name="copy_link">Copy link</string>
+    <string name="link_copied">Link copied</string>
+    <string name="report_handle">Report @%1$s</string>
+    <string name="report_message">Report message</string>
+    <string name="report_message_note">This message will be decrypted and sent to the moderators. They can\'t read the rest of the chat.</string>
+    <plurals name="report_message_context">
+        <item quantity="one">Also include the message they sent before it</item>
+        <item quantity="other">Also include the %1$d messages they sent before it</item>
+    </plurals>
+    <string name="status">Status</string>
 </resources>

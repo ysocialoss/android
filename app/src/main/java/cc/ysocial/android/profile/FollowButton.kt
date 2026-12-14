@@ -15,7 +15,7 @@ import cc.ysocial.shared.api.ProfilesApi
 import cc.ysocial.shared.contract.FollowState
 
 /**
- * "Follow" (or "Follow back" when they follow the viewer), filled; "Following", outlined, once the
+ * "Follow" (or "Follow back" when they follow the viewer), filled; "Following" (or "Friends"), outlined, once the
  * viewer follows them. Tapping either toggles. [compact] is the smaller size for list rows.
  */
 @Composable
@@ -32,7 +32,7 @@ fun FollowButton(
     val style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge
     if (following) {
         OutlinedButton(onClick = onClick, enabled = enabled, contentPadding = padding, modifier = modifier.height(height)) {
-            Text(stringResource(R.string.connections_following), style = style)
+            Text(stringResource(if (followsYou) R.string.friends else R.string.connections_following), style = style)
         }
     } else {
         Button(onClick = onClick, enabled = enabled, contentPadding = padding, modifier = modifier.height(height)) {

@@ -26,6 +26,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
+import cc.ysocial.shared.api.ReportTarget
+import cc.ysocial.shared.api.ReportedMessage
 
 /**
  * The menu on a post and what it does: edit, delete and pin the viewer's own posts, save any post,
@@ -79,7 +81,7 @@ class PostMenuController(
     var editor by mutableStateOf<PostEditor?>(null)
         private set
 
-    var report by mutableStateOf<PostReport?>(null)
+    var report by mutableStateOf<Report?>(null)
         private set
 
     /** A report that was just sent, to thank for once; clear it with [consumeReportResult]. */
@@ -281,8 +283,10 @@ class PostMenuController(
 
     // ---- Report ----
 
-    fun startReport(post: Post) {
-        report = PostReport(post)
+    fun startReport(post: Post) = startReport(ReportSubject.OfPost(post))
+
+    fun startReport(subject: ReportSubject) {
+        if (interactions.canReply) report = Report(subject) else interactions.promptForAccess()
     }
 
     fun closeReport() {
@@ -297,7 +301,7 @@ class PostMenuController(
         reporting.error = null
         scope.launch {
             try {
-                val result = reports.reportPost(reporting.post.id, input)
+                val result = reports.report(reporting.target, input)
                 reportResult = result
                 if (report === reporting) report = null
             } catch (failure: ApiError) {
@@ -335,8 +339,29 @@ class PostEditor(val post: Post, val composer: PostComposerController) {
     val canSave: Boolean get() = !saving && PostComposer.canSaveEdit(post.text, composer.text.text, hasAttachment)
 }
 
+/** What a report is about. */
+sealed interface ReportSubject {
+    class OfPost(val post: Post) : ReportSubject
+
+    class Person(val id: String, val handle: String) : ReportSubject
+
+    /** A chat message, with what the same person wrote before it, oldest first. */
+    class Message(val conversationId: String, val reported: ReportedMessage, val before: List<ReportedMessage>) : ReportSubject
+}
+
 /** A report being filled in. */
-class PostReport(val post: Post) {
+class Report(val subject: ReportSubject) {
+    /** For a message: whether what they wrote before goes along. */
+    var withContext by mutableStateOf(true)
+
+    internal val target: ReportTarget
+        get() = when (subject) {
+            is ReportSubject.OfPost -> ReportTarget.post(subject.post.id)
+            is ReportSubject.Person -> ReportTarget.user(subject.id)
+            is ReportSubject.Message ->
+                ReportTarget.message(subject.conversationId, (if (withContext) subject.before else emptyList()) + subject.reported)
+        }
+
     var reason by mutableStateOf<ReportReason?>(null)
     var details by mutableStateOf("")
     var legalGround by mutableStateOf<LegalCategory?>(null)

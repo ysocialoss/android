@@ -45,6 +45,15 @@ import java.util.Date
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import com.composables.icons.lucide.R as LucideR
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.platform.LocalContext
+import cc.ysocial.android.BuildConfig
+import cc.ysocial.android.post.menu.PostMenuController
+import cc.ysocial.android.post.menu.ReportSubject
+import cc.ysocial.shared.share.ShareLinks
+import cc.ysocial.android.share.copyLink
 
 /**
  * Someone's profile, opened from a post, a mention or a followers list, over the tabs. Like the
@@ -59,6 +68,8 @@ fun UserProfileScreen(
     onBack: () -> Unit,
     viewerHandle: String?,
     cache: MutableMap<String, ProfilePage> = remember { HashMap() },
+    /** Opens the chat with them; null when the viewer has no Messages. */
+    onMessage: ((String) -> Unit)? = null,
 ) {
     BackHandler(onBack = onBack)
     val key = handle.lowercase()
@@ -154,7 +165,6 @@ fun UserProfileScreen(
     val failed = error?.takeIf { loaded == null && notFound == null }
     val notice = when {
         notFound != null -> stringResource(R.string.profile_not_found)
-        profile?.bannedAt != null -> stringResource(R.string.profile_banned)
         loaded?.blocking == true -> stringResource(R.string.profile_blocking)
         loaded?.blockedBy == true -> stringResource(R.string.profile_blocked_by)
         else -> null
@@ -185,25 +195,43 @@ fun UserProfileScreen(
                 postCount = profile?.postCount,
                 onFollowersClick = { sheet = ConnectionList.Followers },
                 onFollowingClick = { sheet = ConnectionList.Following },
+                details = profile,
+                liveOnTwitch = rememberTwitchLive(api, profile),
                 loading = loaded == null && error == null,
                 errorMessage = failed?.let { "${stringResource(R.string.profile_load_failed)} (${it.traceCode})" },
                 onRetry = { attempt++ },
                 onBack = onBack,
                 paging = paging,
-                topAction = if (person != null && relations != null && canBlock) {
-                    { ProfileMenu(person, loaded.blocking, relations) }
+                topAction = if (person != null && !isSelf) {
+                    { ProfileMenu(person, loaded.blocking, relations.takeIf { canBlock }, menu) }
                 } else {
                     null
                 },
                 followsYou = loaded?.isFollowedBy == true && !isSelf,
                 headerAction = if (loaded != null && canFollow) {
                     {
-                        FollowButton(
-                            following = loaded.isFollowing,
-                            followsYou = loaded.isFollowedBy,
-                            onClick = ::toggleFollow,
-                            enabled = !followBusy,
-                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (onMessage != null && profile != null) {
+                                OutlinedButton(
+                                    onClick = { onMessage(profile.handle) },
+                                    contentPadding = PaddingValues(0.dp),
+                                    modifier = Modifier.size(36.dp),
+                                ) {
+                                    Icon(
+                                        painterResource(LucideR.drawable.lucide_ic_mail),
+                                        stringResource(R.string.message_person),
+                                        Modifier.size(18.dp),
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                            FollowButton(
+                                following = loaded.isFollowing,
+                                followsYou = loaded.isFollowedBy,
+                                onClick = ::toggleFollow,
+                                enabled = !followBusy,
+                            )
+                        }
                     }
                 } else if (person != null && relations != null && canBlock && loaded.blocking) {
                     {
@@ -232,15 +260,37 @@ fun UserProfileScreen(
     }
 }
 
-/** "…" at the top: block or unblock them. */
+/** "…" at the top: copy the link, report them, and block or unblock them with [relations]. */
 @Composable
-private fun ProfileMenu(person: PostAuthor, blocking: Boolean, relations: RelationsController) {
+private fun ProfileMenu(person: PostAuthor, blocking: Boolean, relations: RelationsController?, reports: PostMenuController?) {
     var open by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     Box {
         IconButton(onClick = { open = true }) {
             Icon(painterResource(LucideR.drawable.lucide_ic_ellipsis), stringResource(R.string.more_options))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.copy_link)) },
+                leadingIcon = { Icon(painterResource(LucideR.drawable.lucide_ic_link), null, Modifier.size(18.dp)) },
+                onClick = {
+                    open = false
+                    context.copyLink(ShareLinks.profile(BuildConfig.API_URL, person.handle))
+                },
+            )
+            if (relations == null) return@DropdownMenu
+            if (reports != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.report_handle, person.handle), color = MaterialTheme.colorScheme.error) },
+                    leadingIcon = {
+                        Icon(painterResource(LucideR.drawable.lucide_ic_flag), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
+                    },
+                    onClick = {
+                        open = false
+                        reports.startReport(ReportSubject.Person(person.id, person.handle))
+                    },
+                )
+            }
             val color = if (blocking) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error
             DropdownMenuItem(
                 text = {

@@ -63,8 +63,9 @@ fun MainScreen(
     modifier: Modifier = Modifier,
     appearance: AppearanceSettings = rememberPreviewAppearance(),
     onNewPostClick: () -> Unit = {},
-    // Each change moves to the Home tab, e.g. after posting.
-    showHome: Int = 0,
+    // Each new one moves to its tab, e.g. Home after posting.
+    showTab: ShowTab? = null,
+    onProfileTabHold: () -> Unit = {},
     // Signed in but still on the waitlist: a banner across the top says so.
     awaitingApproval: Boolean = false,
     // Placeholder for previews; matches the sample profile.
@@ -107,10 +108,10 @@ fun MainScreen(
     DisposableEffect(onActivityTab) {
         onDispose { if (onActivityTab) activityLeft() }
     }
-    LaunchedEffect(showHome) {
-        if (showHome != 0) {
+    LaunchedEffect(showTab) {
+        if (showTab != null) {
             settingsOpen = false
-            pagerState.animateScrollToPage(tabs.indexOf(BottomNavTab.Home))
+            pagerState.animateScrollToPage(tabs.indexOf(showTab.tab))
         }
     }
 
@@ -162,6 +163,7 @@ fun MainScreen(
                     selected = pagerState.currentPage,
                     position = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
                     onSelect = { scope.launch { pagerState.animateScrollToPage(it) } },
+                    onProfileHold = onProfileTabHold,
                     compact = navScroll.compact,
                     onNewPostClick = onNewPostClick,
                     hazeState = hazeState,
@@ -222,6 +224,9 @@ private fun ApprovalBanner() {
     }
     HorizontalDivider()
 }
+
+/** A request to go to [tab]; a new one each time. */
+class ShowTab(val tab: BottomNavTab)
 
 /** Who is signed in, as far as the main screen shows it. */
 data class SignedInAccount(val displayName: String, val handle: String, val pronouns: String = "", val avatarUrl: String? = null)

@@ -117,6 +117,11 @@ import cc.ysocial.android.feed.FeedPlace
 import cc.ysocial.shared.api.FeedSurface
 import cc.ysocial.shared.api.FeedEventType
 import cc.ysocial.android.ui.components.LocalNamePaintsStill
+import cc.ysocial.android.presence.LocalPresence
+import cc.ysocial.android.presence.PresenceController
+import cc.ysocial.android.presence.StatusSheet
+import cc.ysocial.android.navigation.BottomNavTab
+import cc.ysocial.android.navigation.ShowTab
 
 // Same scrims enableEdgeToEdge() uses by default for 3-button navigation.
 private val LightNavScrim = android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
@@ -173,6 +178,7 @@ class MainActivity : ComponentActivity() {
                             accountApis = app.accountApis,
                             push = app.push,
                             voiceChat = app.voiceChat,
+                            presence = app.presence,
                             opening = opening,
                             onOpened = { opening = null },
                         )
@@ -228,6 +234,7 @@ private fun AuthGate(
     accountApis: AccountApis,
     push: PushController,
     voiceChat: VoiceChatController,
+    presence: PresenceController,
     opening: OpenTarget?,
     onOpened: () -> Unit,
 ) {
@@ -253,7 +260,12 @@ private fun AuthGate(
         if (viewerKnown) realtime.viewerChanged(dmAllowed)
     }
     val dmUserId = if (dmAllowed) active?.user?.id else null
-    LaunchedEffect(dmUserId, viewerKnown) { if (viewerKnown) dm.viewerChanged(dmUserId) }
+    LaunchedEffect(dmUserId, viewerKnown) {
+        if (viewerKnown) {
+            dm.viewerChanged(dmUserId)
+            presence.viewerChanged(dmUserId)
+        }
+    }
     LaunchedEffect(account?.handle, dmUserId, viewerKnown) { if (viewerKnown) homeFeeds.viewerChanged(dmUserId) }
     val trackFeed = dmAllowed && active?.user?.feedPersonalize == true && !active.feedChoiceNeeded
     LaunchedEffect(trackFeed) { feedTracker.enable(trackFeed) }
@@ -352,6 +364,26 @@ private fun AuthGate(
         }
         onOpened()
     }
+    // Which tab the main screen should go to: Home after posting, where the post appears.
+    var showTab by remember { mutableStateOf<ShowTab?>(null) }
+    val showHome: () -> Unit = { showTab = ShowTab(BottomNavTab.Home) }
+    var statusOpen by rememberSaveable { mutableStateOf(false) }
+    // Straight into the chat with someone, from their profile. Without this phone set up, Messages says what's missing.
+    val messagePerson: (String) -> Unit = { handle ->
+        val toChats = {
+            postStack.clear()
+            searchOpen = false
+            savedOpen = false
+            blockedOpen = false
+            showTab = ShowTab(BottomNavTab.Messages)
+        }
+        if (dm.ready == null) {
+            toChats()
+            Toast.makeText(context, R.string.messages_not_ready, Toast.LENGTH_LONG).show()
+        } else {
+            dm.startConversation(handle, onFailed = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }, onDone = toChats)
+        }
+    }
     // "What's new" waits until nothing else asks for the screen: not while signing in, onboarding
     // or accepting new terms. Checked again on every return to the app, e.g. if it was offline.
     val readyForWhatsNew = state is AuthState.SignedOut || (state is AuthState.Active && state.session.termsCurrent != false)
@@ -359,13 +391,12 @@ private fun AuthGate(
         if (readyForWhatsNew) changelog.check()
         onPauseOrDispose {}
     }
-    // Bumped after posting, so the main screen shows Home, where the post appears.
-    var showHome by remember { mutableStateOf(0) }
     // Nothing over the tabs: what's under it isn't being read.
     val tabsVisible = postStack.isEmpty() && dm.openConversationId == null && !dm.settingsOpen && !savedOpen && !searchOpen &&
         !editProfileOpen && !blockedOpen && !changelogOpen && !newPostOpen && composers.quote == null
     CompositionLocalProvider(
         LocalNamePaintsDisabled provides (active?.user?.namePaintsDisabled == true),
+        LocalPresence provides presence,
         LocalNamePaintsStill provides (active?.user?.namePaintAnimationsDisabled == true),
     ) {
     VoiceChatHost(voiceChat, viewerId = active?.user?.id, onOpenProfile = openProfile) {
@@ -389,7 +420,8 @@ private fun AuthGate(
                 account = account,
                 awaitingApproval = active != null && active.pendingApproval && active.ban == null,
                 onNewPostClick = { if (interactions.canReply) newPostOpen = true else interactions.promptForAccess() },
-                showHome = showHome,
+                showTab = showTab,
+                onProfileTabHold = { if (dmAllowed) statusOpen = true },
                 onMenuItem = { item ->
                     val url = item.url(BuildConfig.API_URL)
                     if (url != null) openInBrowser(context, url) else changelogOpen = true
@@ -540,6 +572,7 @@ private fun AuthGate(
                             onBack = { postStack.removeAt(postStack.lastIndex) },
                             viewerHandle = account?.handle,
                             cache = profileCache,
+                            onMessage = if (dmAllowed) messagePerson else null,
                         )
                     } else if (index == postStack.lastIndex) {
                         PostScreen(
@@ -562,6 +595,7 @@ private fun AuthGate(
             PostMenuHost(postMenu, avatarUrl = account?.avatarUrl)
             RelationsHost(relations)
         }
+        if (statusOpen && dmAllowed) StatusSheet(presence) { statusOpen = false }
         if (moderationOpen && active != null) {
             SignedInBrowser(
                 url = "${BuildConfig.API_URL.trimEnd('/')}/moderation",
@@ -621,7 +655,7 @@ private fun AuthGate(
                         },
                     )
                     newPostOpen = false
-                    showHome++
+                    showHome()
                 },
             )
         }
@@ -646,7 +680,7 @@ private fun AuthGate(
                             }
                         },
                     )
-                    showHome++
+                    showHome()
                 },
             )
         }

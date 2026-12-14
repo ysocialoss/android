@@ -216,7 +216,7 @@ private const val BLURHASH_SIZE = 32
  * At the top, the position and buttons to download, zoom and close; dots at the bottom.
  */
 @Composable
-private fun ImageViewer(images: List<String>, startIndex: Int, onDismiss: () -> Unit) {
+internal fun ImageViewer(images: List<String>, startIndex: Int, onDismiss: () -> Unit) {
     val media = LocalPostMedia.current ?: return
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val pager = rememberPagerState(initialPage = startIndex) { images.size }

@@ -50,11 +50,12 @@ import cc.ysocial.shared.contract.ReportInput
 import cc.ysocial.shared.contract.ReportReason
 import com.composables.icons.lucide.R as LucideR
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.pluralStringResource
 
 /** The web's report dialog as a sheet: the reason, details, and for illegal content the law it breaks. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ReportSheet(controller: PostMenuController, report: PostReport) {
+internal fun ReportSheet(controller: PostMenuController, report: Report) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val illegal = report.reason == ReportReason.Illegal
@@ -74,12 +75,24 @@ internal fun ReportSheet(controller: PostMenuController, report: PostReport) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(reportTitle(report.post), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(reportTitle(report.subject), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(stringResource(R.string.report_intro), style = MaterialTheme.typography.bodyMedium, color = muted)
             }
             Column(Modifier.selectableGroup()) {
                 ReportReason.entries.forEach { reason ->
                     ReasonRow(reason, selected = report.reason == reason, enabled = !report.sending) { report.reason = reason }
+                }
+            }
+            (report.subject as? ReportSubject.Message)?.let { subject ->
+                Column {
+                    Text(stringResource(R.string.report_message_note), style = MaterialTheme.typography.bodySmall, color = muted)
+                    if (subject.before.isNotEmpty()) {
+                        CheckRow(
+                            pluralStringResource(R.plurals.report_message_context, subject.before.size, subject.before.size),
+                            report.withContext,
+                            enabled = !report.sending,
+                        ) { report.withContext = it }
+                    }
                 }
             }
             if (illegal) {
@@ -109,17 +122,7 @@ internal fun ReportSheet(controller: PostMenuController, report: PostReport) {
                 )
             }
             if (illegal) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .toggleable(report.goodFaith, enabled = !report.sending, role = Role.Checkbox) { report.goodFaith = it }
-                        .padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Checkbox(report.goodFaith, onCheckedChange = null)
-                    Text(stringResource(R.string.report_good_faith), style = MaterialTheme.typography.bodySmall)
-                }
+                CheckRow(stringResource(R.string.report_good_faith), report.goodFaith, enabled = !report.sending) { report.goodFaith = it }
             }
         }
         // Always in reach, below the part that scrolls.
@@ -148,6 +151,28 @@ internal fun ReportSheet(controller: PostMenuController, report: PostReport) {
             }
         }
     }
+}
+
+@Composable
+private fun CheckRow(text: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onChange)
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Checkbox(checked, onCheckedChange = null)
+        Text(text, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun reportTitle(subject: ReportSubject): String = when (subject) {
+    is ReportSubject.OfPost -> reportTitle(subject.post)
+    is ReportSubject.Person -> stringResource(R.string.report_handle, subject.handle)
+    is ReportSubject.Message -> stringResource(R.string.report_message)
 }
 
 @Composable

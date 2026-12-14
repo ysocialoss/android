@@ -64,6 +64,15 @@ import androidx.compose.ui.semantics.contentDescription
 import cc.ysocial.android.ui.components.PaintedName
 import cc.ysocial.shared.contract.Paint
 import cc.ysocial.shared.contract.EveStar
+import androidx.compose.foundation.clickable
+import cc.ysocial.android.BuildConfig
+import cc.ysocial.android.post.ImageViewer
+import cc.ysocial.android.presence.OwnStatusChip
+import cc.ysocial.android.presence.StatusBadge
+import cc.ysocial.shared.contract.Profile
+import cc.ysocial.shared.network.MediaUrl
+import androidx.compose.runtime.mutableStateOf
+import cc.ysocial.android.post.LocalOpenProfile
 
 @Composable
 fun ProfileScreen(
@@ -108,6 +117,10 @@ fun ProfileScreen(
     headerAction: (@Composable () -> Unit)? = null,
     /** Shown instead of the tabs' contents, e.g. when the account is blocked or banned. */
     notice: String? = null,
+    /** Badges, linked accounts and why they're banned come from here, once it's loaded. */
+    details: Profile? = null,
+    /** Their Twitch login, while they're live there. */
+    liveOnTwitch: String? = null,
     /** Loads more of a tab when it's scrolled to the end; null when everything is already here. */
     paging: ProfilePaging? = null,
 ) {
@@ -116,7 +129,11 @@ fun ProfileScreen(
     val position by animateFloatAsState(selected.toFloat(), TabSlide, label = "tab")
     val list = rememberLazyListState()
     val shownFeed = LocalPostMenu.current?.current(feed) ?: feed
-    val showTab = !loading && errorMessage == null && notice == null
+    val banned = details?.takeIf { it.bannedAt != null }
+    val showTab = !loading && errorMessage == null && notice == null && banned == null
+    var pictureOpen by rememberSaveable { mutableStateOf(false) }
+    val picture = MediaUrl.resolve(BuildConfig.API_URL, avatarUrl)
+    if (pictureOpen && picture != null) ImageViewer(listOf(picture), 0) { pictureOpen = false }
     LaunchedEffect(list, tab, paging, showTab) {
         if (paging == null || !showTab) return@LaunchedEffect
         snapshotFlow {
@@ -217,7 +234,18 @@ fun ProfileScreen(
                                 .background(MaterialTheme.colorScheme.background)
                                 .padding(4.dp),
                         ) {
-                            UserAvatar(url = avatarUrl, modifier = Modifier.fillMaxSize())
+                            UserAvatar(
+                                url = avatarUrl,
+                                modifier = Modifier.fillMaxSize().then(
+                                    if (picture == null) Modifier
+                                    else Modifier.clickable(onClickLabel = stringResource(R.string.profile_picture_open)) { pictureOpen = true },
+                                ),
+                            )
+                        }
+                        if (details != null && onBack != null) {
+                            Box(Modifier.align(Alignment.BottomStart).offset(x = 16.dp, y = 32.dp).size(64.dp)) {
+                                StatusBadge(details.id, 64.dp)
+                            }
                         }
                         if (headerAction != null) {
                             // In the 48dp gap under the banner, across from the avatar.
@@ -226,13 +254,17 @@ fun ProfileScreen(
                             }
                         }
                     }
-                    PaintedName(
-                        name = displayName,
-                        paint = paint?.definition,
-                        star = eveStar,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        PaintedName(
+                            name = displayName,
+                            paint = paint?.definition,
+                            star = eveStar,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (liveOnTwitch != null) LiveOnTwitch(liveOnTwitch)
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "@$handle",
@@ -259,6 +291,17 @@ fun ProfileScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    val badges = if (details != null) shownBadges(details) else emptyList()
+                    if (onBack == null || badges.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.padding(top = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (onBack == null) OwnStatusChip()
+                            BadgeTray(badges)
+                        }
+                    }
                     if (followerCount != null && followingCount != null && postCount != null) {
                         Spacer(modifier = Modifier.height(12.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -282,6 +325,7 @@ fun ProfileScreen(
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(text = bio, style = MaterialTheme.typography.bodyMedium)
                     }
+                    if (details != null) ProfileLinks(details, Modifier.padding(top = 12.dp))
                     if (joined != null) {
                         Spacer(modifier = Modifier.height(8.dp))
                         JoinedLabel(joined = joined)
@@ -316,6 +360,9 @@ fun ProfileScreen(
                     )
                     OutlinedButton(onClick = onRetry) { Text(stringResource(R.string.try_again)) }
                 }
+            }
+            banned != null -> item(key = "banned") {
+                BanDetails(banned, LocalOpenProfile.current, Modifier.padding(16.dp))
             }
             notice != null -> item(key = "notice") {
                 Text(

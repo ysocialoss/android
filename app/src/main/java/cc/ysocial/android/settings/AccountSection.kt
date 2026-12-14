@@ -56,6 +56,7 @@ fun AccountSection(
                     // What the session knows is shown instead.
                 }
             }
+            if (approved) StatusSetting()
             AccountSettings(apis, account, profile, approved, onEditProfile, onDeleted)
         }
         section == SettingsSection.Connections -> ConnectionsSettings(apis, Modifier.padding(horizontal = 16.dp), onProfileChanged)

@@ -361,7 +361,7 @@ class DmController(
     }
 
     /** Starts (or finds) the direct chat with [handle] and opens it. */
-    fun startConversation(handle: String, onDone: () -> Unit) = act {
+    fun startConversation(handle: String, onFailed: ((String) -> Unit)? = null, onDone: () -> Unit) = act(onFailed) {
         val ready = ready ?: return@act
         val id = session?.open(ready.device, handle) ?: return@act
         onDone()
@@ -425,7 +425,7 @@ class DmController(
         typing[conversationId] = (typing[conversationId] ?: emptySet()) - userId
     }
 
-    private fun act(block: suspend () -> Unit) {
+    private fun act(onFailed: ((String) -> Unit)? = null, block: suspend () -> Unit) {
         if (busy) return
         busy = true
         actionError = null
@@ -435,7 +435,7 @@ class DmController(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                actionError = dmErrorMessage(error)
+                if (onFailed != null) onFailed(dmErrorMessage(error)) else actionError = dmErrorMessage(error)
             } finally {
                 busy = false
             }

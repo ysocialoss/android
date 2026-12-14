@@ -83,7 +83,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 
-private data class ProviderLook(
+internal data class ProviderLook(
     @StringRes val label: Int,
     @DrawableRes val icon: Int,
     /** Null: in the text's colour. Unspecified: as drawn. */
@@ -92,7 +92,7 @@ private data class ProviderLook(
     val placeholder: String = "",
 )
 
-private val ConnectionProvider.look: ProviderLook
+internal val ConnectionProvider.look: ProviderLook
     get() = when (this) {
         ConnectionProvider.Discord -> ProviderLook(R.string.provider_discord, R.drawable.ic_discord, Color(0xFF5865F2))
         ConnectionProvider.Twitch -> ProviderLook(R.string.provider_twitch, R.drawable.ic_twitch, Color(0xFF9146FF))

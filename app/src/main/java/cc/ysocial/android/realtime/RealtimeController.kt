@@ -18,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import cc.ysocial.android.presence.PresenceController
 
 /**
  * The realtime connections, open only while the app is in the foreground ([start] / [stop]):
@@ -40,6 +41,7 @@ class RealtimeController(
     private val notifications: NotificationsController,
     private val session: SessionController,
     private val scope: CoroutineScope,
+    private val presence: PresenceController,
 ) {
     var feedConnected by mutableStateOf(false)
         private set
@@ -58,6 +60,7 @@ class RealtimeController(
         started = true
         homeFeeds.mergeHead()
         connect()
+        presence.start()
         checkJob = scope.launch {
             while (true) {
                 notifications.refresh()
@@ -72,6 +75,7 @@ class RealtimeController(
         started = false
         checkJob?.cancel()
         checkJob = null
+        presence.stop()
         disconnect()
     }
 
@@ -113,6 +117,7 @@ class RealtimeController(
                             is DmEvent.Event -> Unit
                         }
                         dm.onSocketEvent(event)
+                        presence.onSocketEvent(event)
                         // Which notifications the viewer gets, or whether they show content, changed elsewhere.
                         if (event is DmEvent.Event && (event.type == "notifications" || event.type == "previews")) notifications.refresh()
                         if (BuildConfig.DEBUG) Log.d(TAG, "DM socket: $event", (event as? DmEvent.Disconnected)?.cause)

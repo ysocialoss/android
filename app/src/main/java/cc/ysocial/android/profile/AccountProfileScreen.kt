@@ -103,6 +103,8 @@ fun AccountProfileScreen(
         onChangelogClick = onChangelogClick,
         onSavedPostsClick = onSavedPostsClick,
         onEditProfileClick = onEditProfileClick,
+        details = profile,
+        liveOnTwitch = rememberTwitchLive(api, profile),
         loading = loaded == null && error == null,
         errorMessage = failed?.let { "${stringResource(R.string.profile_load_failed)} (${it.traceCode})" },
         onRetry = { attempt++ },
