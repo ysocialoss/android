@@ -17,6 +17,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import cc.ysocial.shared.contract.AdventDay
 import cc.ysocial.shared.contract.EveStar
+import android.content.SharedPreferences
+import androidx.core.content.edit
 
 /** The calendar's clock: doors open at midnight in Berlin, wherever the phone is. */
 internal val Berlin: TimeZone = TimeZone.getTimeZone("Europe/Berlin")
@@ -27,6 +29,7 @@ data class AdventDate(val year: Int, /** 1 to 12. */ val month: Int, val day: In
 class AdventController(
     private val api: AdventApi,
     private val celebrations: CelebrationsController,
+    private val prefs: SharedPreferences,
     private val scope: CoroutineScope,
 ) {
     /** The doors opened this year; null until they're known, or for people who can't have a calendar. */
@@ -44,10 +47,46 @@ class AdventController(
     var viewerId by mutableStateOf<String?>(null)
         private set
 
+    /** Why the doors couldn't be read. */
+    var loadError by mutableStateOf<ApiError?>(null)
+        private set
+
+    /** Whether the calendar is on screen. */
+    var calendarOpen by mutableStateOf(false)
+        private set
+
+    /** The gift in the feed was put away. The calendar stays in the menu. */
+    var giftHidden by mutableStateOf(prefs.getBoolean(GIFT_HIDDEN, false))
+        private set
+
+    /** In December, for people who can have a calendar. */
+    val available: Boolean get() = viewerId != null && celebrations.today.adventSeason
+    val giftShown: Boolean get() = viewerId != null && celebrations.today.giftSeason && !giftHidden
+
     private var loading: Job? = null
 
+    fun openCalendar() {
+        load()
+        calendarOpen = true
+    }
+
+    fun closeCalendar() {
+        calendarOpen = false
+    }
+
+    fun hideGift(hidden: Boolean) {
+        giftHidden = hidden
+        prefs.edit { putBoolean(GIFT_HIDDEN, hidden) }
+    }
+
+    fun nowMillis(): Long = celebrations.nowMillis()
+
+    /** When [day] of December begins; the 25th is the day after the last door. */
+    fun startOf(year: Int, day: Int): Long =
+        Calendar.getInstance(Berlin, Locale.ROOT).apply { clear(); set(year, Calendar.DECEMBER, day) }.timeInMillis
+
     fun today(): AdventDate {
-        val calendar = Calendar.getInstance(Berlin, Locale.ROOT).apply { timeInMillis = celebrations.nowMillis() }
+        val calendar = Calendar.getInstance(Berlin, Locale.ROOT).apply { timeInMillis = nowMillis() }
         return AdventDate(calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH) + 1, calendar.get(Calendar.DAY_OF_MONTH))
     }
 
@@ -59,6 +98,8 @@ class AdventController(
         opened = null
         rewards = null
         error = null
+        loadError = null
+        calendarOpen = false
         if (userId != null) load()
     }
 
@@ -67,10 +108,13 @@ class AdventController(
         loading?.cancel()
         loading = scope.launch {
             try {
+                // The season may have been read only now.
+                val today = today()
+                if (today.month == 12) opened = api.year(today.year).opened.toSet()
                 rewards = api.rewards()
-                if (celebrations.today.adventSeason) opened = api.year(today().year).opened.toSet()
-            } catch (_: ApiError) {
-                // Read again when the calendar is opened.
+                loadError = null
+            } catch (e: ApiError) {
+                loadError = e
             }
         }
     }
@@ -117,6 +161,10 @@ class AdventController(
     fun cosmetics(userId: String?, known: List<AdventCosmetic>): List<AdventCosmetic> {
         val own = rewards
         return if (userId != null && userId == viewerId && own != null) own.filter { it.enabled }.map { AdventCosmetic(it.year, it.day) } else known
+    }
+
+    private companion object {
+        const val GIFT_HIDDEN = "gift_hidden"
     }
 }
 

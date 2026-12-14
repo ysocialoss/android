@@ -273,7 +273,7 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
         notifications = NotificationsController(NotificationsApi(httpClient), scope)
         presence = PresenceController(PresenceApi(httpClient), scope)
         celebrations = CelebrationsController(CelebrationsApi(httpClient), getSharedPreferences("celebrations", MODE_PRIVATE), scope)
-        advent = AdventController(AdventApi(httpClient), celebrations, scope)
+        advent = AdventController(AdventApi(httpClient), celebrations, getSharedPreferences("celebrations", MODE_PRIVATE), scope)
         realtime = RealtimeController(
             liveFeed = LiveFeed(httpClient),
             dmSocket = DmSocket(httpClient, BuildConfig.API_URL),

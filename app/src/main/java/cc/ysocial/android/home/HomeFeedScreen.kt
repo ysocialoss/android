@@ -21,6 +21,11 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import cc.ysocial.android.advent.LocalAdvent
+import cc.ysocial.android.advent.AdventGift
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Alignment
+import cc.ysocial.android.navigation.LocalFloatingNavPadding
 
 /**
  * [HomeScreen] showing the [feeds] loaded from the API, with the viewer's [outgoing] posts (still
@@ -39,6 +44,7 @@ fun HomeFeedScreen(
     onSearchClick: () -> Unit = {},
 ) {
     val pager = rememberPagerState { 2 }
+    Box(Modifier.fillMaxSize()) {
     HomeScreen(
         compact = compact,
         onMenuClick = onMenuClick,
@@ -54,6 +60,8 @@ fun HomeFeedScreen(
         } else {
             FollowingFeed(feeds, shown, outgoing, top)
         }
+    }
+    LocalAdvent.current?.let { AdventGift(it, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = LocalFloatingNavPadding.current)) }
     }
 }
 

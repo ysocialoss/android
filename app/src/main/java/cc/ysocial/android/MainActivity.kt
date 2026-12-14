@@ -151,6 +151,8 @@ import cc.ysocial.android.advent.LocalAdvent
 import cc.ysocial.android.celebrations.LocalOwnPicture
 import cc.ysocial.shared.network.MediaUrl
 import cc.ysocial.android.celebrations.OwnPicture
+import cc.ysocial.android.advent.AdventCalendarOverlay
+import cc.ysocial.android.home.HomeMenuItem
 
 // Same scrims enableEdgeToEdge() uses by default for 3-button navigation.
 private val LightNavScrim = android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
@@ -556,7 +558,11 @@ private fun AuthGate(
                 onProfileTabHold = { if (dmAllowed) statusOpen = true },
                 onMenuItem = { item ->
                     val url = item.url(BuildConfig.API_URL)
-                    if (url != null) openInBrowser(context, url) else changelogOpen = true
+                    when {
+                        url != null -> openInBrowser(context, url)
+                        item == HomeMenuItem.Advent -> advent.openCalendar()
+                        else -> changelogOpen = true
+                    }
                 },
                 homeContent = { compact, onTab, onMenuClick ->
                     HomeFeedScreen(
@@ -742,6 +748,7 @@ private fun AuthGate(
             onSeen = { newNotices = 0 },
             onClose = { moderationOpen = false },
         )
+        AdventCalendarOverlay(advent = advent, viewer = active?.user, onStarEarned = session::reloadQuietly)
         ChangelogOverlay(
             visible = changelogOpen,
             load = changelog::history,

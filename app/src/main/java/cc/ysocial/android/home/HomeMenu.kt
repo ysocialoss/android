@@ -31,11 +31,14 @@ import com.composables.icons.lucide.R as LucideR
 import kotlinx.coroutines.launch
 import cc.ysocial.android.celebrations.LocalCelebrations
 import cc.ysocial.android.celebrations.Wordmark
+import cc.ysocial.android.advent.LocalAdvent
 
 /** The web's header menu: the same entries in the same order. Pages the app doesn't have open in the browser. */
 enum class HomeMenuItem(@StringRes val label: Int, @DrawableRes val icon: Int, private val path: String?) {
     WhatsNew(R.string.menu_whats_new, LucideR.drawable.lucide_ic_megaphone, null),
     Events(R.string.menu_events, LucideR.drawable.lucide_ic_trophy, "/events"),
+    /** Only in December. */
+    Advent(R.string.advent_calendar, LucideR.drawable.lucide_ic_gift, null),
     Report(R.string.menu_report, LucideR.drawable.lucide_ic_flag, "/report"),
     Bug(R.string.menu_bug, LucideR.drawable.lucide_ic_bug, "/bug"),
     Privacy(R.string.menu_privacy, LucideR.drawable.lucide_ic_file_text, "/legal/privacy"),
@@ -45,7 +48,7 @@ enum class HomeMenuItem(@StringRes val label: Int, @DrawableRes val icon: Int, p
     OpenSource(R.string.menu_open_source, LucideR.drawable.lucide_ic_code_xml, "https://git.ysocial.cc/"),
     ;
 
-    /** The page to open, or null for [WhatsNew], which the app shows itself. */
+    /** The page to open, or null for what the app shows itself. */
     fun url(baseUrl: String): String? = path?.let { if (it.startsWith("/")) baseUrl.trimEnd('/') + it else it }
 }
 
@@ -69,7 +72,8 @@ fun HomeMenuDrawer(state: DrawerState, onSelect: (HomeMenuItem) -> Unit, content
                         LocalCelebrations.current?.branding,
                         Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp),
                     )
-                    HomeMenuItem.entries.forEach { item ->
+                    val advent = LocalAdvent.current?.available == true
+                    HomeMenuItem.entries.filter { it != HomeMenuItem.Advent || advent }.forEach { item ->
                         NavigationDrawerItem(
                             label = { Text(stringResource(item.label)) },
                             icon = { Icon(painterResource(item.icon), null, Modifier.size(20.dp)) },

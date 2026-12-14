@@ -32,13 +32,20 @@ const val EVE_DOORS = 23
 val LocalEveStarSince = staticCompositionLocalOf { Int.MAX_VALUE }
 
 /** What the number of opened Advent doors earned. */
-enum class EveTier(val label: Int, val min: Int, internal val colors: StarColors) {
-    Paper(R.string.eve_star_paper, 0, StarColors(0xFFFFFAF0, 0xFFF1DFBD, 0xFFEBD3A8, 0xFFCFA96E, 0xFF93703A)),
-    Tin(R.string.eve_star_tin, 8, StarColors(0xFFFAFCFD, 0xFFD2DAE3, 0xFFB9C3CE, 0xFF76828F, 0xFF56616E)),
-    Gold(R.string.eve_star_gold, 15, StarColors(0xFFFFF3C4, 0xFFFFD257, 0xFFEEB041, 0xFFB47410, 0xFF865705)),
-    Crystal(R.string.eve_star_crystal, 20, StarColors(0xFFFFFFFF, 0xFFD8F0FF, 0xFFB2DDF7, 0xFF64ABDD, 0xFF3678AB)),
-    Guiding(R.string.eve_star_guiding, EVE_DOORS, StarColors(0xFFFFFEF6, 0xFFFBE6A0, 0xFFF5D06A, 0xFFD39A23, 0xFF946509)),
+enum class EveTier(val label: Int, val min: Int, internal val colors: StarColors, val accent: Color) {
+    Paper(R.string.eve_star_paper, 0, StarColors(0xFFFFFAF0, 0xFFF1DFBD, 0xFFEBD3A8, 0xFFCFA96E, 0xFF93703A), Color(0xFFB07F3C)),
+    Tin(R.string.eve_star_tin, 8, StarColors(0xFFFAFCFD, 0xFFD2DAE3, 0xFFB9C3CE, 0xFF76828F, 0xFF56616E), Color(0xFF6F7D8C)),
+    Gold(R.string.eve_star_gold, 15, StarColors(0xFFFFF3C4, 0xFFFFD257, 0xFFEEB041, 0xFFB47410, 0xFF865705), Color(0xFFC08A14)),
+    Crystal(R.string.eve_star_crystal, 20, StarColors(0xFFFFFFFF, 0xFFD8F0FF, 0xFFB2DDF7, 0xFF64ABDD, 0xFF3678AB), Color(0xFF3F8FC6)),
+    Guiding(R.string.eve_star_guiding, EVE_DOORS, StarColors(0xFFFFFEF6, 0xFFFBE6A0, 0xFFF5D06A, 0xFFD39A23, 0xFF946509), Color(0xFF2FA58A)),
     ;
+
+    /** How many doors it takes, e.g. "8-14"; null for all of them. */
+    val range: String?
+        get() {
+            val next = entries.getOrNull(ordinal + 1) ?: return null
+            return if (min == next.min - 1) "$min" else "$min-${next.min - 1}"
+        }
 
     companion object {
         fun of(doors: Int): EveTier = entries.last { doors >= it.min }
