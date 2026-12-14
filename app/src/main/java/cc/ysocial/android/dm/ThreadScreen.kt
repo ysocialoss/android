@@ -73,7 +73,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -95,6 +94,13 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import cc.ysocial.android.ui.components.PaintedName
+import android.widget.Toast
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.Color
+import cc.ysocial.android.post.MessageTextView
+import cc.ysocial.shared.contract.PostMention
+import kotlinx.coroutines.delay
 
 /** Quick reactions, like the web client's. */
 private val reactionChoices = listOf("👍", "❤️", "😂", "🎉", "😮", "🙏", "👀")
@@ -112,7 +118,7 @@ fun ThreadScreen(
     val scope = rememberCoroutineScope()
     val appContext = LocalContext.current
     val thread = remember(conversationId, device.id) {
-        ThreadController(session, device, conversationId, scope, onSent = dm::loadConversations)
+        ThreadController(session, device, conversationId, scope, onSent = dm::loadConversations, onLoaded = dm::shareHistory)
     }
     LaunchedEffect(thread) {
         thread.load()
@@ -127,6 +133,7 @@ fun ThreadScreen(
     BackHandler {
         when {
             infoOpen -> infoOpen = false
+            thread.search != null -> thread.closeSearch()
             else -> dm.close()
         }
     }
@@ -169,7 +176,12 @@ fun ThreadScreen(
 
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
-            ThreadHeader(context, onBack = dm::close, onInfo = { infoOpen = true })
+            val search = thread.search
+            if (search != null && context != null) {
+                ThreadSearchBar(search, context.isGroup, context.peer.displayName, onClose = thread::closeSearch)
+            } else {
+                ThreadHeader(context, onBack = dm::close, onSearch = thread::openSearch, onInfo = { infoOpen = true })
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 when {
@@ -192,16 +204,30 @@ fun ThreadScreen(
                         onInfo = { infoOpen = true },
                     )
                 }
+                if (search != null && search.active && context != null) {
+                    ThreadSearchResults(search, context, thread.selfId, onPick = {
+                        thread.closeSearch()
+                        thread.jump(it)
+                    })
+                }
+                if (thread.jumping) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
             }
             saveError?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
             }
-            if (context != null) {
+            if (context != null && search == null) {
                 ThreadFooter(thread, context, dm, onTyping = { onTyping(conversationId) }, onDeclined = dm::left)
             }
         }
     }
 
+    if (thread.missing) {
+        val missing = stringResource(R.string.dm_message_gone)
+        LaunchedEffect(Unit) {
+            Toast.makeText(appContext, missing, Toast.LENGTH_SHORT).show()
+            thread.clearMissing()
+        }
+    }
     actionsFor?.let { message ->
         MessageActionsSheet(
             message = message,
@@ -220,7 +246,7 @@ fun ThreadScreen(
 }
 
 @Composable
-private fun ThreadHeader(context: ConversationContext?, onBack: () -> Unit, onInfo: () -> Unit) {
+private fun ThreadHeader(context: ConversationContext?, onBack: () -> Unit, onSearch: () -> Unit, onInfo: () -> Unit) {
     Row(modifier = Modifier.fillMaxWidth().height(56.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack) {
             Icon(painterResource(LucideR.drawable.lucide_ic_arrow_left), stringResource(R.string.back))
@@ -248,6 +274,9 @@ private fun ThreadHeader(context: ConversationContext?, onBack: () -> Unit, onIn
                     )
                 }
             }
+            IconButton(onClick = onSearch) {
+                Icon(painterResource(LucideR.drawable.lucide_ic_search), stringResource(R.string.dm_search), Modifier.size(22.dp))
+            }
             IconButton(onClick = onInfo) {
                 Icon(painterResource(LucideR.drawable.lucide_ic_info), stringResource(R.string.dm_conversation_info))
             }
@@ -271,7 +300,7 @@ private fun ConversationContext.avatarOf(userId: String): String? =
  * today, "Yesterday 14:10", else with the date ("3 Dec, 14:10"; the year only if it isn't this one).
  */
 @Composable
-private fun messageTime(millis: Long): String {
+internal fun messageTime(millis: Long): String {
     val context = LocalContext.current
     val time = DateUtils.formatDateTime(context, millis, DateUtils.FORMAT_SHOW_TIME)
     return when {
@@ -321,6 +350,26 @@ private fun MessageList(
     LaunchedEffect(newestId, pendingCount) {
         if (listState.firstVisibleItemIndex <= 2) listState.animateScrollToItem(0)
     }
+    val mentions = remember(context) {
+        (context.members.map { it.toUser() } + context.former).map { PostMention(it.id, it.handle, it.handle) }
+    }
+    // Lazy items before the newest message.
+    val before = thread.outgoing.size + if (typing.isNotEmpty()) 1 else 0
+    // The list is reversed: a negative offset moves the item up from the bottom edge.
+    suspend fun show(id: String, up: Float) {
+        val index = items.indexOfFirst { it.id == id }
+        if (index >= 0) listState.scrollToItem(before + index, -(listState.layoutInfo.viewportSize.height * up).toInt())
+    }
+    LaunchedEffect(thread.firstUnread) { thread.firstUnread?.let { show(it, 0.6f) } }
+    var pointedOut by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(thread.jumpTo) {
+        val id = thread.jumpTo ?: return@LaunchedEffect
+        show(id, 0.4f)
+        pointedOut = id
+        delay(1_600)
+        pointedOut = null
+        thread.jumped()
+    }
     LaunchedEffect(listState) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
             .filter { it >= listState.layoutInfo.totalItemsCount - 5 }
@@ -359,20 +408,34 @@ private fun MessageList(
             // only its last message shows the time.
             val runStart = !sameRun(items.getOrNull(index + 1), message)
             val runEnd = !sameRun(message, items.getOrNull(index - 1))
-            MessageRow(
-                message = message,
-                context = context,
-                own = message.senderId == thread.selfId,
-                showName = context.isGroup && runStart,
-                showAvatar = runStart,
-                showTime = runEnd,
-                quoted = message.payload?.replyTo?.let { byId[it] },
-                media = media,
-                selfId = thread.selfId,
-                readers = if (message.id == seen?.id) seen.readBy.map { it.userId }.filter { it != thread.selfId }.distinct() else emptyList(),
-                onActions = { onActions(message) },
-                onInfo = onInfo,
-            )
+            val row = @Composable {
+                MessageRow(
+                    message = message,
+                    context = context,
+                    own = message.senderId == thread.selfId,
+                    showName = context.isGroup && runStart,
+                    showAvatar = runStart,
+                    showTime = runEnd,
+                    quoted = message.payload?.replyTo?.let { byId[it] },
+                    media = media,
+                    mentions = mentions,
+                    pointedOut = message.id == pointedOut,
+                    selfId = thread.selfId,
+                    readers = if (message.id == seen?.id) seen.readBy.map { it.userId }.filter { it != thread.selfId }.distinct() else emptyList(),
+                    onActions = { onActions(message) },
+                    onInfo = onInfo,
+                )
+            }
+            if (message.id == thread.firstUnread) {
+                // Reversed only among items: inside one, this comes first.
+                Column {
+                    UnreadSeparator()
+                    Spacer(Modifier.height(4.dp))
+                    row()
+                }
+            } else {
+                row()
+            }
         }
         if (thread.loadingOlder) {
             item(key = "older") {
@@ -440,6 +503,9 @@ private fun MessageRow(
     showTime: Boolean,
     quoted: DmMessage?,
     media: MessageMedia,
+    mentions: List<PostMention>,
+    /** Just jumped to. */
+    pointedOut: Boolean,
     selfId: String,
     /** Who has read this message (the viewer's newest read one); empty everywhere else. */
     readers: List<String>,
@@ -456,10 +522,16 @@ private fun MessageRow(
         Caption(systemText(system, context), own = false, center = true)
         return
     }
+    val glow by animateColorAsState(
+        if (pointedOut) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else Color.Transparent,
+        tween(if (pointedOut) 150 else 700),
+        label = "pointed out",
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = if (showAvatar && !own) 6.dp else 0.dp)
+            .background(glow, RoundedCornerShape(14.dp))
             .combinedClickable(enabled = message.payload != null, onClick = {}, onLongClick = onActions),
     ) {
         if (!own) {
@@ -493,13 +565,16 @@ private fun MessageRow(
                         name = quoted?.let { context.nameOf(it.senderId) } ?: stringResource(R.string.someone),
                         author = quoted?.let { context.userOf(it.senderId) },
                         summary = quoted?.payload?.summary().orEmpty(),
-                        modifier = Modifier.widthIn(max = 260.dp),
+                        modifier = Modifier.widthIn(max = 260.dp).clickable { media.thread.jump(payload.replyTo!!) },
                     )
                 }
                 MessageAttachments(message, payload, own, media, selfId)
                 if (payload.text.isNotBlank() && !isOnlyCard(payload.text)) {
-                    val linkColor = if (own) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
-                    Bubble(linkedText(payload.text, linkColor), own = own, emojiOnly = isEmojiOnly(payload.text))
+                    if (isEmojiOnly(payload.text)) {
+                        Bubble(AnnotatedString(payload.text), own = own, emojiOnly = true)
+                    } else {
+                        TextBubble(own) { tint -> MessageTextView(message.id, payload.text, mentions, MaterialTheme.typography.bodyLarge, tint) }
+                    }
                 }
                 // Like on the web: cards for the text's links, under it.
                 if (payload.text.isNotBlank()) MessageEmbedCards(payload.text, media.thread)
@@ -605,6 +680,35 @@ private fun Bubble(text: AnnotatedString, own: Boolean, faded: Boolean = false, 
             fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
         )
+    }
+}
+
+/** A bubble around a message's formatted text, in the colour it gets. */
+@Composable
+private fun TextBubble(own: Boolean, content: @Composable (Color) -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = if (own) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.widthIn(max = 300.dp),
+    ) {
+        Box(Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) {
+            content(if (own) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
+
+/** Above the first message that was unread when the chat was opened. */
+@Composable
+private fun UnreadSeparator() {
+    val color = MaterialTheme.colorScheme.primary
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        HorizontalDivider(Modifier.weight(1f), color = color.copy(alpha = 0.5f))
+        Text(stringResource(R.string.dm_new_messages), style = MaterialTheme.typography.labelMedium, color = color)
+        HorizontalDivider(Modifier.weight(1f), color = color.copy(alpha = 0.5f))
     }
 }
 

@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
 import cc.ysocial.shared.api.SuggestionsApi
+import cc.ysocial.shared.dm.ConversationContext
 
 sealed interface DmState {
     /** Signed out, or the account can't message (waitlisted or banned). */
@@ -57,6 +58,9 @@ class DmController(
     val baseUrl: String,
     private val deviceLabel: String,
     private val deviceKind: String,
+    /** Off on Do Not Disturb. */
+    private val soundAllowed: () -> Boolean,
+    private val playSound: () -> Unit,
 ) {
     /** Messages settings (devices, recovery key, preferences), shown over the tabs. */
     var settingsOpen by mutableStateOf(false)
@@ -421,6 +425,61 @@ class DmController(
         openConversationId = id
     }
 
+    private val historyShared = HashSet<String>()
+
+    /**
+     * Gives people who were added to a group later the messages from before, once per device of
+     * theirs: the server can't, it only has them encrypted for those who were there.
+     */
+    fun shareHistory(context: ConversationContext) {
+        val device = ready?.device ?: return
+        val session = session ?: return
+        if (!context.isGroup || context.self.status != "accepted") return
+        val accepted = context.members.filter { it.status == "accepted" && it.id != device.userId }.mapTo(HashSet()) { it.id }
+        val targets = context.recipients.filter { it.userId in accepted && historyShared.add("${context.id}:${it.id}") }
+        if (targets.isEmpty()) return
+        scope.launch {
+            for (target in targets) {
+                try {
+                    session.shareGroupHistory(device, context.id, target)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    historyShared.remove("${context.id}:${target.id}")
+                }
+            }
+        }
+    }
+
+    private val announced = HashSet<String>()
+
+    /**
+     * Plays the message sound for a new message in a chat that isn't open. Not in muted chats, and
+     * in groups only when it mentions the viewer.
+     */
+    private fun announce(conversationId: String) {
+        val device = ready?.device ?: return
+        val session = session ?: return
+        if (openConversationId == conversationId || !soundAllowed()) return
+        scope.launch {
+            try {
+                if (conversations.find { it.id == conversationId }?.muted == true) return@launch
+                val context = session.context(conversationId, device)
+                val newest = api.messages(conversationId, device).messages.lastOrNull() ?: return@launch
+                if (newest.senderId == device.userId || !announced.add(newest.id)) return@launch
+                val message = session.decrypt(context, device, listOf(newest)).single()
+                val text = message.payload?.text ?: return@launch
+                if (System.currentTimeMillis() - message.createdAtMillis > SOUND_MAX_AGE_MS) return@launch
+                if (context.isGroup && !mentions(text, context.self.handle)) return@launch
+                playSound()
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                // No sound then.
+            }
+        }
+    }
+
     fun close() {
         openConversationId = null
         loadConversations()
@@ -449,7 +508,11 @@ class DmController(
                     "devices" -> refresh(quiet = true)
                     "conversation" -> {
                         loadConversations()
-                        _changes.tryEmit(ConversationChange(id, event.string("message")))
+                        val message = event.string("message")
+                        _changes.tryEmit(ConversationChange(id, message))
+                        // New messages come without a message id; edits, reads and changed members say so.
+                        val arrived = message == null && !event.flag("read") && !event.flag("receipts") && !event.flag("roster")
+                        if (id != null && arrived) announce(id)
                     }
                     "typing" -> {
                         val userId = event.string("userId")
@@ -497,11 +560,16 @@ class DmController(
     private companion object {
         const val TYPING_VISIBLE_MS = 5_000L
         const val UNREAD_DEBOUNCE_MS = 120L
+        const val SOUND_MAX_AGE_MS = 60_000L
 
         // Messages came in or were read, or the viewer changed which notifications they get.
         val UnreadEvents = setOf("conversation", "notifications")
     }
 }
+
+/** Whether [text] mentions @[handle]. */
+internal fun mentions(text: String, handle: String): Boolean =
+    Regex("(?<![\\p{L}\\p{N}_@/.])@${Regex.escape(handle)}(?![\\p{L}\\p{N}_])", RegexOption.IGNORE_CASE).containsMatchIn(text)
 
 /** A sentence for a failed DM action, like the web client's messages. */
 fun dmErrorMessage(error: Throwable): String = when (error) {

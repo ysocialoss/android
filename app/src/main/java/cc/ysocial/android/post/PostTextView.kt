@@ -133,6 +133,20 @@ internal fun PostTextView(
     }
 }
 
+/**
+ * A chat message's text: Markdown, @mentions and spoilers like a post's, in the bubble's own colour
+ * ([tint]) and with links written out.
+ */
+@Composable
+internal fun MessageTextView(messageId: String, content: String, mentions: List<PostMention>, style: TextStyle, tint: Color) {
+    val ownHosts = LocalPostMedia.current?.ownHosts.orEmpty()
+    val blocks = remember(content, mentions, ownHosts) { PostText.parse(content, mentions, emptyList(), ownHosts) }
+    val revealed = rememberSaveable(messageId, content, saver = revealedSaver) { mutableListOf<String>().toMutableStateList() }
+    val textStyle = style.copy(color = tint)
+    val context = TextContext(messageId, textStyle, null, false, revealed, rememberPostSummary(), rememberNameSpans(textStyle, FontWeight.SemiBold), tint)
+    Column { blocks.forEachIndexed { index, block -> Block(block, "$index", context) } }
+}
+
 /** What every block of one post's text shares. */
 private class TextContext(
     val postId: String,
@@ -143,6 +157,8 @@ private class TextContext(
     val revealed: SnapshotStateList<String>,
     val summary: (cc.ysocial.shared.contract.Post) -> String,
     val nameSpans: (PaintDefinition?, String) -> SpanStyle,
+    /** In a chat bubble: the colour for everything in the text. */
+    val tint: Color? = null,
 )
 
 private val revealedSaver = androidx.compose.runtime.saveable.listSaver<SnapshotStateList<String>, String>(
@@ -152,7 +168,7 @@ private val revealedSaver = androidx.compose.runtime.saveable.listSaver<Snapshot
 
 @Composable
 private fun Block(block: PostBlock, path: String, context: TextContext) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val muted = context.tint ?: MaterialTheme.colorScheme.onSurfaceVariant
     when (block) {
         is PostBlock.Paragraph -> InlineText(block.inlines, path, context, context.style)
         is PostBlock.Heading -> InlineText(
@@ -171,14 +187,14 @@ private fun Block(block: PostBlock, path: String, context: TextContext) {
             softWrap = false,
             modifier = Modifier
                 .padding(vertical = 6.dp)
-                .fillMaxWidth()
+                .then(if (context.tint == null) Modifier.fillMaxWidth() else Modifier)
                 .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .background(context.tint?.copy(alpha = 0.12f) ?: MaterialTheme.colorScheme.surfaceVariant)
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         )
         is PostBlock.Quote -> {
-            val bar = ExtraColors.current.mention.copy(alpha = 0.5f)
+            val bar = (context.tint ?: ExtraColors.current.mention).copy(alpha = 0.5f)
             Column(
                 Modifier
                     .padding(vertical = 4.dp)
@@ -222,6 +238,7 @@ private fun InlineText(inlines: List<PostInline>, path: String, context: TextCon
     val track = LocalTrackPost.current
     val inlineContent = HashMap<String, InlineTextContent>()
     val iconSize = (style.fontSize.value * 0.86f).sp
+    val tint = context.tint
     var spoilers = 0
     var icons = 0
     val text = buildAnnotatedString {
@@ -242,16 +259,16 @@ private fun InlineText(inlines: List<PostInline>, path: String, context: TextCon
                 is PostInline.Text -> append(inline.text)
                 is PostInline.Strong -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { inline.children.forEach(::add) }
                 is PostInline.Em -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { inline.children.forEach(::add) }
-                is PostInline.Strike -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough, color = scheme.onSurfaceVariant)) {
+                is PostInline.Strike -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough, color = tint?.copy(alpha = 0.75f) ?: scheme.onSurfaceVariant)) {
                     inline.children.forEach(::add)
                 }
                 is PostInline.Code -> highlight(CODE) {
                     withStyle(SpanStyle(fontFamily = FontFamily.Monospace, fontSize = 0.88.em)) { append(" ${inline.text} ") }
                 }
                 is PostInline.Mention -> highlight(MENTION) {
-                    val style = SpanStyle(color = colors.mention, fontWeight = FontWeight.Medium)
+                    val style = SpanStyle(color = tint ?: colors.mention, fontWeight = if (tint == null) FontWeight.Medium else FontWeight.SemiBold)
                     if (openProfile != null) {
-                        withLink(LinkAnnotation.Clickable("mention:${inline.handle}") { openProfile(inline.handle) }) {
+                        withLink(LinkAnnotation.Clickable("mention:${inline.handle}", TextLinkStyles(style)) { openProfile(inline.handle) }) {
                             withStyle(style) { append(inline.text) }
                         }
                     } else {
@@ -284,7 +301,11 @@ private fun InlineText(inlines: List<PostInline>, path: String, context: TextCon
                         }
                     }
                 }
-                is PostInline.Link -> highlight(if (context.sitesLoading && inline.target == LinkTarget.External) CHIP_LOADING else CHIP) {
+                is PostInline.Link -> if (tint != null) {
+                    withLink(LinkAnnotation.Url(inline.href, TextLinkStyles(SpanStyle(color = tint, textDecoration = TextDecoration.Underline)))) {
+                        append(inline.text)
+                    }
+                } else highlight(if (context.sitesLoading && inline.target == LinkTarget.External) CHIP_LOADING else CHIP) {
                     withLink(LinkAnnotation.Url(inline.href)) {
                         withStyle(SpanStyle(color = colors.linkChip, fontWeight = FontWeight.Medium, fontSize = 0.86.em)) {
                             append(' ')
@@ -305,7 +326,7 @@ private fun InlineText(inlines: List<PostInline>, path: String, context: TextCon
         CODE to scheme.surfaceVariant,
         SPOILER to scheme.onSurfaceVariant.copy(alpha = 0.35f),
         SPOILER_SHOWN to scheme.surfaceVariant,
-    )
+    ).mapValues { (kind, color) -> tint?.copy(alpha = if (kind == SPOILER) 0.85f else 0.16f) ?: color }
     val density = LocalDensity.current
     Text(
         text = text,

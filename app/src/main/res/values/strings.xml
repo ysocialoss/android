@@ -1153,4 +1153,18 @@
     <string name="dm_add_hint">Search for people by name or handle.</string>
     <string name="dm_group_full">That\'s as many people as a group can have.</string>
     <string name="dm_add">Add</string>
+    <string name="dm_search">Search this chat</string>
+    <string name="dm_search_close">Close search</string>
+    <string name="dm_search_clear">Clear search</string>
+    <string name="dm_search_from_you">From you</string>
+    <string name="dm_search_from_others">From others</string>
+    <string name="dm_search_from">From %1$s</string>
+    <string name="dm_search_links">Links</string>
+    <string name="dm_search_polls">Polls</string>
+    <string name="dm_search_voice">Voice messages</string>
+    <string name="dm_search_gif">GIFs</string>
+    <string name="dm_search_files">Files</string>
+    <string name="dm_search_empty">No messages match.</string>
+    <string name="dm_message_gone">That message is no longer there.</string>
+    <string name="dm_new_messages">New messages</string>
 </resources>

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,16 +44,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import cc.ysocial.android.R
 import cc.ysocial.android.ui.components.Waveform
@@ -84,21 +76,6 @@ class MessageMedia(
     /** Show a photo full screen. */
     val onView: (MessageFile) -> Unit,
 )
-
-private val linkPattern = Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE)
-
-/** The text, with links tappable. */
-fun linkedText(text: String, color: Color): AnnotatedString = buildAnnotatedString {
-    var index = 0
-    val styles = TextLinkStyles(SpanStyle(color = color, textDecoration = TextDecoration.Underline))
-    for (match in linkPattern.findAll(text)) {
-        val url = match.value.trimEnd('.', ',', '!', '?', ':', ';', ')', ']', '\'', '"')
-        append(text, index, match.range.first)
-        withLink(LinkAnnotation.Url(url, styles)) { append(url) }
-        index = match.range.first + url.length
-    }
-    append(text, index, text.length)
-}
 
 /** The parts of a message besides its text: GIF, poll, voice, file. Link cards go under the text ([MessageEmbedCards]). */
 @Composable

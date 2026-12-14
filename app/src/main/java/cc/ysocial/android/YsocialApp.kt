@@ -59,6 +59,7 @@ import cc.ysocial.android.feed.FeedTracker
 import cc.ysocial.android.presence.PresenceController
 import cc.ysocial.shared.api.PresenceApi
 import coil3.svg.SvgDecoder
+import cc.ysocial.android.ui.AppSounds
 
 /** Holds what lives as long as the process: the API client and the signed-in session. */
 class YsocialApp : Application(), SingletonImageLoader.Factory {
@@ -235,6 +236,8 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
             baseUrl = BuildConfig.API_URL,
             deviceLabel = deviceLabel(),
             deviceKind = if (resources.configuration.smallestScreenWidthDp >= 600) "tablet" else "phone",
+            soundAllowed = { !presence.doNotDisturb },
+            playSound = { AppSounds.play(this, R.raw.message) },
         )
         notifications = NotificationsController(NotificationsApi(httpClient), scope)
         presence = PresenceController(PresenceApi(httpClient), scope)

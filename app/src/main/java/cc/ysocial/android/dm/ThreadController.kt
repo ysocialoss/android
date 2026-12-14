@@ -65,6 +65,8 @@ class ThreadController(
     val conversationId: String,
     private val scope: CoroutineScope,
     private val onSent: () -> Unit,
+    /** Asked once the conversation is loaded, to share a group's older messages. */
+    private val onLoaded: (ConversationContext) -> Unit = {},
 ) {
     var context by mutableStateOf<ConversationContext?>(null)
         private set
@@ -93,7 +95,22 @@ class ThreadController(
     /** Link previews by URL, once loaded; null when the site has none. */
     val previews = mutableStateMapOf<String, LinkPreview?>()
 
+    /** The oldest message that was unread when the chat was opened; a line goes above it. */
+    var firstUnread by mutableStateOf<String?>(null)
+        private set
+
+    /** A message to scroll to and point out. */
+    var jumpTo by mutableStateOf<String?>(null)
+        private set
+    var jumping by mutableStateOf(false)
+        private set
+
+    /** Searching this conversation, while the search is open. */
+    var search by mutableStateOf<ThreadSearch?>(null)
+        private set
+
     private val newer = Mutex()
+    private val older = Mutex()
     private var loadJob: Job? = null
     private val previewJobs = HashSet<String>()
 
@@ -113,10 +130,16 @@ class ThreadController(
             try {
                 val context = session.context(conversationId, device)
                 val page = session.api.messages(conversationId, device)
+                // Asked before marking them read.
+                val unread = if (context.awaitingAnswer) emptyList() else unreadIds()
                 this@ThreadController.context = context
                 messages = session.decrypt(context, device, page.messages)
                 hasOlder = page.more
+                var pages = 1
+                while (hasOlder && pages++ < UNREAD_PAGES && messages.count { it.id in unread } < unread.size) olderPage()
+                firstUnread = messages.firstOrNull { it.id in unread }?.id
                 markRead()
+                onLoaded(context)
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (failure: Exception) {
@@ -128,16 +151,11 @@ class ThreadController(
     }
 
     fun loadOlder() {
-        val context = context ?: return
-        val first = messages.firstOrNull() ?: return
-        if (loadingOlder || !hasOlder) return
+        if (loadingOlder || !hasOlder || messages.isEmpty()) return
         loadingOlder = true
         scope.launch {
             try {
-                val page = session.api.messages(conversationId, device, before = first.sequence)
-                val known = messages.mapTo(HashSet()) { it.id }
-                messages = session.decrypt(context, device, page.messages.filter { it.id !in known }) + messages
-                hasOlder = page.more
+                olderPage()
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
@@ -146,6 +164,68 @@ class ThreadController(
                 loadingOlder = false
             }
         }
+    }
+
+    private suspend fun olderPage() = older.withLock {
+        val context = context ?: return@withLock
+        val first = messages.firstOrNull() ?: return@withLock
+        val page = session.api.messages(conversationId, device, before = first.sequence)
+        val known = messages.mapTo(HashSet()) { it.id }
+        messages = session.decrypt(context, device, page.messages.filter { it.id !in known }) + messages
+        hasOlder = page.more
+    }
+
+    private suspend fun unreadIds(): Set<String> = try {
+        session.api.unreadMessages(conversationId).toSet()
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: Exception) {
+        emptySet()
+    }
+
+    /** Shows a message, loading the conversation back to it. */
+    fun jump(messageId: String) {
+        if (jumping) return
+        jumping = true
+        actionError = null
+        scope.launch {
+            try {
+                var pages = 0
+                while (messages.none { it.id == messageId } && hasOlder && pages++ < JUMP_PAGES) olderPage()
+                if (messages.any { it.id == messageId }) jumpTo = messageId else onMissing()
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Exception) {
+                actionError = dmErrorMessage(failure)
+            } finally {
+                jumping = false
+            }
+        }
+    }
+
+    /** Whether the message to jump to couldn't be found. */
+    var missing by mutableStateOf(false)
+        private set
+
+    private fun onMissing() {
+        missing = true
+    }
+
+    fun clearMissing() {
+        missing = false
+    }
+
+    fun jumped() {
+        jumpTo = null
+    }
+
+    fun openSearch() {
+        search = ThreadSearch(session, device, conversationId, scope).also { it.load() }
+    }
+
+    fun closeSearch() {
+        search?.close()
+        search = null
     }
 
     /**
@@ -234,6 +314,7 @@ class ThreadController(
     }
 
     private fun start(message: OutgoingMessage) {
+        firstUnread = null
         outgoing = outgoing + message
         transmit(message)
     }
@@ -461,6 +542,9 @@ class ThreadController(
     }
 
     companion object {
+        /** Pages to load at most to find the oldest unread message, or one to jump to. */
+        private const val UNREAD_PAGES = 5
+        private const val JUMP_PAGES = 40
         const val BYTE_LIMIT = DmCrypto.MESSAGE_BYTE_LIMIT
         const val FILE_LIMIT = DmPayload.FILE_SIZE - 16
     }
