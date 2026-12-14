@@ -18,6 +18,7 @@ class AppearanceSettings private constructor(
     private val prefs: SharedPreferences?,
     themeMode: ThemeMode,
     oledDark: Boolean,
+    showHiddenTabs: Boolean = false,
 ) {
     constructor(context: Context) : this(context.getSharedPreferences("appearance", Context.MODE_PRIVATE))
 
@@ -27,6 +28,7 @@ class AppearanceSettings private constructor(
             ?.let { saved -> ThemeMode.entries.firstOrNull { it.name == saved } }
             ?: ThemeMode.System,
         oledDark = prefs.getBoolean(KEY_OLED, false),
+        showHiddenTabs = prefs.getBoolean(KEY_HIDDEN_TABS, false),
     )
 
     var themeMode by mutableStateOf(themeMode)
@@ -35,6 +37,15 @@ class AppearanceSettings private constructor(
     /** Pure black instead of dark grey whenever the app is dark. */
     var oledDark by mutableStateOf(oledDark)
         private set
+
+    /** A button in the navigation for the shortcuts that aren't in it. */
+    var showHiddenTabs by mutableStateOf(showHiddenTabs)
+        private set
+
+    fun updateShowHiddenTabs(show: Boolean) {
+        showHiddenTabs = show
+        prefs?.edit { putBoolean(KEY_HIDDEN_TABS, show) }
+    }
 
     fun updateThemeMode(mode: ThemeMode) {
         themeMode = mode
@@ -49,6 +60,7 @@ class AppearanceSettings private constructor(
     companion object {
         private const val KEY_THEME = "theme"
         private const val KEY_OLED = "oled_dark"
+        private const val KEY_HIDDEN_TABS = "show_hidden_tabs"
 
         /** In-memory settings for @Preview: nothing is read from or written to the device. */
         fun inMemory(themeMode: ThemeMode = ThemeMode.System, oledDark: Boolean = false) =

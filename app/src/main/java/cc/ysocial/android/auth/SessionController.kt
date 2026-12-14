@@ -18,6 +18,9 @@ import cc.ysocial.shared.contract.SessionUser
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import androidx.compose.runtime.mutableIntStateOf
+import cc.ysocial.shared.contract.NavigationItem
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 
 /** Where sign-in stands. The UI shows one screen per state. */
 sealed interface AuthState {
@@ -218,6 +221,27 @@ class SessionController(
     fun setNamePaintAnimationsDisabled(disabled: Boolean) =
         changeUser({ it.copy(namePaintAnimationsDisabled = disabled) }) { authApi.setNamePaintAnimationsDisabled(it, disabled) }
 
+    /**
+     * Which shortcuts the navigation has, or null for the usual ones. Shown at once, and saved a
+     * moment after the last change, since several often follow each other.
+     */
+    fun setNavigation(items: List<NavigationItem>?) {
+        val user = (state as? AuthState.Active)?.session?.user ?: return
+        show(user.id) { it.copy(navigation = items) }
+        navigationJob?.cancel()
+        navigationJob = scope.launch {
+            delay(NAVIGATION_DEBOUNCE_MS)
+            try {
+                authApi.setNavigationItems(user.id, items)
+            } catch (error: ApiError) {
+                actionError = AuthError.from(error)
+                reloadQuietly()
+            }
+        }
+    }
+
+    private var navigationJob: Job? = null
+
     private fun changeUser(change: (SessionUser) -> SessionUser, save: suspend (userId: String) -> Unit) {
         val before = (state as? AuthState.Active)?.session?.user ?: return
         action {
@@ -284,6 +308,7 @@ class SessionController(
     private val AuthState.isSignedIn get() = this is AuthState.Onboarding || this is AuthState.Active
 
     companion object {
+        private const val NAVIGATION_DEBOUNCE_MS = 700L
         private const val REDIRECT_SCHEME = "ysocial"
         private const val REDIRECT_HOST = "auth"
         private const val REDIRECT_PATH = "/callback"

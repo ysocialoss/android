@@ -72,6 +72,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import cc.ysocial.android.post.FeedPost
 import cc.ysocial.android.ui.components.PaintedName
+import cc.ysocial.android.navigation.LocalFloatingNavPadding
 
 /** Posts matching [query] and [filters], under the best few people and topics in the All tab. */
 @Composable
@@ -169,7 +170,7 @@ private fun ResultList(state: LazyListState, content: LazyListScope.() -> Unit) 
     LazyColumn(
         state = state,
         modifier = Modifier.fillMaxSize().imePadding(),
-        contentPadding = PaddingValues(top = 8.dp, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp),
+        contentPadding = PaddingValues(top = 8.dp, bottom = maxOf(WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp, LocalFloatingNavPadding.current)),
         content = content,
     )
 }

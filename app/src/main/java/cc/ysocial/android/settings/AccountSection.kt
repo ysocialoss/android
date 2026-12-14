@@ -40,11 +40,12 @@ fun AccountSection(
     onProfileChanged: () -> Unit,
     onBlockedAccounts: () -> Unit,
     onModeration: () -> Unit,
+    onNavigation: () -> Unit,
     onDeleted: () -> Unit,
 ) {
     val waiting = !approved && (section == SettingsSection.Connections || section == SettingsSection.Notifications)
     when {
-        section == SettingsSection.Appearance -> AccountAppearance(session)
+        section == SettingsSection.Appearance -> AccountAppearance(session, onNavigation)
         account == null -> SettingsClosed(stringResource(R.string.settings_sign_in), onSignIn)
         waiting -> SettingsClosed(stringResource(R.string.settings_waitlist))
         section == SettingsSection.Account -> {

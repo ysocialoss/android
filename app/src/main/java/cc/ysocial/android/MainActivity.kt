@@ -140,6 +140,10 @@ import androidx.compose.ui.platform.LocalUriHandler
 import cc.ysocial.android.share.SiteLinks
 import cc.ysocial.android.share.inApp
 import cc.ysocial.android.ui.OfflineNotice
+import cc.ysocial.android.home.FollowingScreen
+import cc.ysocial.android.search.SearchScreen
+import cc.ysocial.android.post.SavedPostsScreen
+import cc.ysocial.android.settings.NavigationSettingsOverlay
 
 // Same scrims enableEdgeToEdge() uses by default for 3-button navigation.
 private val LightNavScrim = android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
@@ -366,6 +370,11 @@ private fun AuthGate(
     var editProfileOpen by rememberSaveable { mutableStateOf(false) }
     var blockedOpen by rememberSaveable { mutableStateOf(false) }
     var moderationOpen by rememberSaveable { mutableStateOf(false) }
+    var navigationOpen by rememberSaveable { mutableStateOf(false) }
+    // The viewer's own choice of tabs, as far as they can use them.
+    val allowedTabs = remember(dmAllowed) { BottomNavTab.entries.filter { dmAllowed || !it.needsApproval } }
+    val chosenTabs = active?.user?.navigation
+    val tabs = remember(chosenTabs, allowedTabs) { BottomNavTab.of(chosenTabs).filter { it in allowedTabs } }
     // Told by the moderators since the viewer last looked. The session is read again with every decision.
     var newNotices by remember(active?.user?.id) { mutableIntStateOf(0) }
     LifecycleResumeEffect(active?.user?.id, session.reloads) {
@@ -514,6 +523,20 @@ private fun AuthGate(
                 },
                 onNewPostClick = { if (interactions.canReply) newPostOpen = true else interactions.promptForAccess() },
                 showTab = showTab,
+                tabs = tabs,
+                hiddenTabs = allowedTabs - tabs.toSet(),
+                showHidden = appearance.showHiddenTabs,
+                followingContent = { onTab -> FollowingScreen(homeFeeds, onTab && tabsVisible, interactions.outgoingPosts) },
+                searchContent = {
+                    CompositionLocalProvider(LocalFeedPlace provides FeedPlace(FeedSurface.Search, active = tabsVisible)) {
+                        SearchScreen(api = search, recent = recentSearches, onBack = null)
+                    }
+                },
+                savedContent = { onTab ->
+                    CompositionLocalProvider(LocalFeedPlace provides FeedPlace(FeedSurface.Saved, active = onTab && tabsVisible)) {
+                        SavedPostsScreen(api = posts, onBack = null)
+                    }
+                },
                 onProfileTabHold = { if (dmAllowed) statusOpen = true },
                 onMenuItem = { item ->
                     val url = item.url(BuildConfig.API_URL)
@@ -525,7 +548,7 @@ private fun AuthGate(
                         trending = trending,
                         compact = compact,
                         active = onTab && tabsVisible,
-                        following = dmAllowed,
+                        following = dmAllowed && BottomNavTab.Following !in tabs,
                         outgoing = interactions.outgoingPosts,
                         onMenuClick = onMenuClick,
                         onSearchClick = { searchOpen = true },
@@ -563,6 +586,7 @@ private fun AuthGate(
                         onProfileChanged = profileChanged,
                         onBlockedAccounts = { blockedOpen = true },
                         onModeration = { moderationOpen = true },
+                        onNavigation = { navigationOpen = true },
                         onDeleted = {
                             recentSearches.clear()
                             session.signOut()
@@ -688,6 +712,14 @@ private fun AuthGate(
             RelationsHost(relations)
         }
         if (statusOpen && dmAllowed) StatusSheet(presence) { statusOpen = false }
+        NavigationSettingsOverlay(
+            visible = navigationOpen && active != null,
+            tabs = BottomNavTab.of(chosenTabs),
+            custom = chosenTabs != null,
+            appearance = appearance,
+            onChange = { session.setNavigation(it?.map(BottomNavTab::item)) },
+            onClose = { navigationOpen = false },
+        )
         ModerationOverlay(
             visible = moderationOpen && active != null,
             api = accountApis.moderation,

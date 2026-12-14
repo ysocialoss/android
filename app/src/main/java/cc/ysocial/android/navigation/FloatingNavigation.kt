@@ -70,6 +70,9 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.semantics.selected
 import cc.ysocial.android.presence.LocalPresence
 import cc.ysocial.android.presence.StatusIndicator
+import androidx.annotation.DrawableRes
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.min
 
 // Styling from the web's mobile navigation: web/src/components/ui/floating-navigation.tsx and
 // web/src/components/layout/mobile-navigation.tsx. The bar is dark glass in both themes.
@@ -184,6 +187,9 @@ fun FloatingNavigation(
     profile: NavProfile? = null,
     /** How much is unread on a tab; 0 shows no badge. */
     badges: (BottomNavTab) -> Int = { 0 },
+    /** Opens the shortcuts that aren't in the bar; null without a button for them. Its place is after the last tab. */
+    onHiddenClick: (() -> Unit)? = null,
+    hiddenUnread: Int = 0,
 ) {
     val scale by animateFloatAsState(
         targetValue = if (compact) 0.8f else 1f,
@@ -191,6 +197,10 @@ fun FloatingNavigation(
         label = "FloatingNavScale",
     )
     val bottomInset = bottomInset()
+    // Narrower than usual when a full bar wouldn't fit beside the button.
+    val count = tabs.size + if (onHiddenClick != null) 1 else 0
+    val room = LocalConfiguration.current.screenWidthDp.dp - EdgeGap * 2 - NewPostGap - NewPostSize - BarPadding * 2
+    val itemWidth = if (count == 0) ItemSize else min(ItemSize, room / count)
     Row(
         modifier = modifier
             .padding(horizontal = EdgeGap)
@@ -214,20 +224,35 @@ fun FloatingNavigation(
             // One highlight that slides between tabs.
             Box(
                 modifier = Modifier
-                    .size(ItemSize)
-                    .graphicsLayer { translationX = position() * ItemSize.toPx() }
+                    .size(itemWidth, ItemSize)
+                    .graphicsLayer {
+                        translationX = position() * itemWidth.toPx()
+                        alpha = if (count == 0) 0f else 1f
+                    }
                     .clip(CircleShape)
                     .background(Highlight),
             )
             Row(modifier = Modifier.selectableGroup()) {
                 tabs.forEachIndexed { index, tab ->
                     NavItem(
-                        tab = tab,
+                        label = stringResource(tab.label),
+                        icon = tab.icon,
+                        width = itemWidth,
                         active = index == selected,
                         onClick = { onSelect(index) },
                         profile = if (tab == BottomNavTab.Profile) profile else null,
                         badge = badges(tab),
                         onHold = if (tab == BottomNavTab.Profile && profile != null) onProfileHold else null,
+                    )
+                }
+                if (onHiddenClick != null) {
+                    NavItem(
+                        label = stringResource(R.string.nav_show_hidden),
+                        icon = LucideR.drawable.lucide_ic_ellipsis,
+                        width = itemWidth,
+                        active = selected == tabs.size,
+                        onClick = onHiddenClick,
+                        badge = hiddenUnread,
                     )
                 }
             }
@@ -238,7 +263,16 @@ fun FloatingNavigation(
 }
 
 @Composable
-private fun NavItem(tab: BottomNavTab, active: Boolean, onClick: () -> Unit, profile: NavProfile? = null, badge: Int = 0, onHold: (() -> Unit)? = null) {
+private fun NavItem(
+    label: String,
+    @DrawableRes icon: Int,
+    width: Dp,
+    active: Boolean,
+    onClick: () -> Unit,
+    profile: NavProfile? = null,
+    badge: Int = 0,
+    onHold: (() -> Unit)? = null,
+) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     // group-active:scale-90, duration-300 ease-out
@@ -252,11 +286,11 @@ private fun NavItem(tab: BottomNavTab, active: Boolean, onClick: () -> Unit, pro
         animationSpec = tween(durationMillis = 300),
         label = "NavItemTint",
     )
-    val label = if (badge > 0) pluralStringResource(R.plurals.tab_unread, badge, tab.label, badge) else tab.label
+    val description = if (badge > 0) pluralStringResource(R.plurals.tab_unread, badge, label, badge) else label
     Box(
         modifier = Modifier
             // Not clipped to the circle, which would cut the badge.
-            .size(ItemSize)
+            .size(width, ItemSize)
             .combinedClickable(
                 interactionSource = interaction,
                 indication = null,
@@ -275,7 +309,7 @@ private fun NavItem(tab: BottomNavTab, active: Boolean, onClick: () -> Unit, pro
             },
         ) {
             if (profile != null) {
-                NavAvatar(profile = profile, label = label)
+                NavAvatar(profile = profile, label = description)
                 LocalPresence.current?.takeIf { it.viewerId != null }?.let { presence ->
                     Box(
                         Modifier
@@ -288,8 +322,8 @@ private fun NavItem(tab: BottomNavTab, active: Boolean, onClick: () -> Unit, pro
                 }
             } else {
                 Icon(
-                    painter = painterResource(tab.icon),
-                    contentDescription = label,
+                    painter = painterResource(icon),
+                    contentDescription = description,
                     tint = tint,
                     modifier = Modifier.size(IconSize),
                 )

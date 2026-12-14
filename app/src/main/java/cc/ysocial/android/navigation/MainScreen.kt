@@ -46,6 +46,10 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.ui.semantics.selected
 import cc.ysocial.android.settings.SettingsSection
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
 fun MainScreen(
@@ -54,6 +58,10 @@ fun MainScreen(
     onNewPostClick: () -> Unit = {},
     // Each new one moves to its tab, e.g. Home after posting.
     showTab: ShowTab? = null,
+    // The shortcuts in the bar, and those that aren't. Hidden ones open from a button at its end, if there is one.
+    tabs: List<BottomNavTab> = BottomNavTab.Default,
+    hiddenTabs: List<BottomNavTab> = emptyList(),
+    showHidden: Boolean = false,
     onProfileTabHold: () -> Unit = {},
     // What has to be seen about the account, across the top.
     banners: List<TopBanner> = emptyList(),
@@ -66,10 +74,14 @@ fun MainScreen(
     homeContent: @Composable (compact: Boolean, active: Boolean, onMenuClick: () -> Unit) -> Unit = { compact, _, onMenuClick ->
         HomeScreen(compact = compact, onMenuClick = onMenuClick)
     },
+    // The tabs that aren't in the bar unless the viewer wants them.
+    followingContent: @Composable (active: Boolean) -> Unit = {},
+    searchContent: @Composable () -> Unit = {},
+    savedContent: @Composable (active: Boolean) -> Unit = {},
     // The Messages tab. Previews show a placeholder.
-    messagesContent: @Composable () -> Unit = { PlaceholderScreen(title = BottomNavTab.Messages.label) },
+    messagesContent: @Composable () -> Unit = { PlaceholderScreen(title = "Messages") },
     // The Activity tab, given whether it's the one being looked at. Previews show a placeholder.
-    activityContent: @Composable (active: Boolean) -> Unit = { PlaceholderScreen(title = BottomNavTab.Activity.label) },
+    activityContent: @Composable (active: Boolean) -> Unit = { PlaceholderScreen(title = "Activity") },
     // Called when the viewer goes from the Activity tab to another one.
     onActivityLeft: () -> Unit = {},
     // Unread messages and notifications, shown on their tabs.
@@ -82,8 +94,13 @@ fun MainScreen(
         ProfileScreen(onSettingsClick = onSettingsClick)
     },
 ) {
-    val tabs = BottomNavTab.entries
-    val pagerState = rememberPagerState(pageCount = { tabs.size })
+    // A hidden tab that was opened comes after the others, where the button for them is.
+    var opened by rememberSaveable { mutableStateOf<BottomNavTab?>(null) }
+    val extra = opened?.takeIf { it in hiddenTabs }
+    val pages = remember(tabs, extra) { tabs + listOfNotNull(extra) }.ifEmpty { listOf(BottomNavTab.Home) }
+    val start = remember { maxOf(0, tabs.indexOf(BottomNavTab.Home)) }
+    val pagerState = rememberPagerState(initialPage = start, pageCount = { pages.size })
+    var hiddenOpen by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
 
@@ -92,15 +109,25 @@ fun MainScreen(
     // The screens are the haze source; the nav's glass and the bottom blur sample them.
     val hazeState = rememberHazeState()
     LaunchedEffect(pagerState.currentPage) { navScroll.reset() }
-    val onActivityTab = tabs[pagerState.settledPage] == BottomNavTab.Activity
+    val onActivityTab = pages.getOrNull(pagerState.settledPage) == BottomNavTab.Activity
     val activityLeft by rememberUpdatedState(onActivityLeft)
     DisposableEffect(onActivityTab) {
         onDispose { if (onActivityTab) activityLeft() }
     }
+    val latestPages by rememberUpdatedState(pages)
+    suspend fun goTo(tab: BottomNavTab) {
+        if (tab !in tabs && opened != tab) {
+            opened = tab
+            // Once it has its page.
+            withTimeoutOrNull(500) { snapshotFlow { latestPages }.first { tab in it } }
+        }
+        val page = latestPages.indexOf(tab)
+        if (page >= 0) pagerState.animateScrollToPage(page)
+    }
     LaunchedEffect(showTab) {
         if (showTab != null) {
             settingsOpen = false
-            pagerState.animateScrollToPage(tabs.indexOf(showTab.tab))
+            goTo(showTab.tab)
         }
     }
 
@@ -125,18 +152,28 @@ fun MainScreen(
                                 .background(MaterialTheme.colorScheme.background)
                                 .nestedScroll(navScroll.connection)
                                 // A banner already sits below the status bar.
-                                .then(if (banners.isNotEmpty()) Modifier else Modifier.windowInsetsPadding(WindowInsets.statusBars)),
+                                .then(
+                                    if (banners.isNotEmpty()) {
+                                        Modifier.consumeWindowInsets(WindowInsets.statusBars)
+                                    } else {
+                                        Modifier.windowInsetsPadding(WindowInsets.statusBars)
+                                    },
+                                ),
                             // Keep the screens next to the current one built, so swiping onto the profile doesn't
                             // have to compose it during the gesture.
                             beyondViewportPageCount = 1,
-                            key = { tabs[it] },
+                            key = { pages.getOrElse(it) { _ -> it } },
                         ) { page ->
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                when (tabs[page]) {
+                                when (pages.getOrNull(page)) {
                                     BottomNavTab.Home -> homeContent(navScroll.compact, pagerState.settledPage == page && !settingsOpen) { scope.launch { menu.open() } }
+                                    BottomNavTab.Following -> followingContent(pagerState.settledPage == page && !settingsOpen)
+                                    BottomNavTab.Search -> searchContent()
+                                    BottomNavTab.Saved -> savedContent(pagerState.settledPage == page && !settingsOpen)
                                     BottomNavTab.Messages -> messagesContent()
                                     BottomNavTab.Activity -> activityContent(pagerState.settledPage == page && !settingsOpen)
                                     BottomNavTab.Profile -> profileContent { settingsOpen = true }
+                                    null -> Unit
                                 }
                             }
                         }
@@ -147,6 +184,15 @@ fun MainScreen(
                     compact = navScroll.compact,
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
+                val badges = { tab: BottomNavTab ->
+                    when (tab) {
+                        BottomNavTab.Messages -> unreadMessages
+                        BottomNavTab.Activity -> unreadActivity
+                        else -> 0
+                    }
+                }
+                // The way to the settings is on the profile, so there's always one to that.
+                val hiddenButton = hiddenTabs.isNotEmpty() && (showHidden || extra != null || BottomNavTab.Profile in hiddenTabs)
                 FloatingNavigation(
                     tabs = tabs,
                     selected = pagerState.currentPage,
@@ -157,16 +203,21 @@ fun MainScreen(
                     onNewPostClick = onNewPostClick,
                     hazeState = hazeState,
                     modifier = Modifier.align(Alignment.BottomCenter),
-                    badges = { tab ->
-                        when (tab) {
-                            BottomNavTab.Messages -> unreadMessages
-                            BottomNavTab.Activity -> unreadActivity
-                            else -> 0
-                        }
-                    },
+                    badges = badges,
+                    onHiddenClick = if (hiddenButton) ({ hiddenOpen = true }) else null,
+                    hiddenUnread = hiddenTabs.sumOf(badges),
                     // Signed out, the tab keeps its plain icon.
                     profile = account?.let { NavProfile(displayName = it.displayName, handle = it.handle, avatarUrl = it.avatarUrl) },
                 )
+                if (hiddenOpen) {
+                    HiddenTabsSheet(
+                        tabs = hiddenTabs,
+                        open = extra?.takeIf { pagerState.currentPage == tabs.size },
+                        badges = badges,
+                        onSelect = { scope.launch { goTo(it) } },
+                        onDismiss = { hiddenOpen = false },
+                    )
+                }
                 // Settings covers the whole app, nav bar included.
                 SettingsOverlay(
                     visible = settingsOpen,

@@ -6,11 +6,19 @@ import cc.ysocial.android.R
 import cc.ysocial.android.auth.AuthState
 import cc.ysocial.android.auth.SessionController
 import cc.ysocial.android.auth.authErrorMessage
+import androidx.compose.ui.res.painterResource
+import com.composables.icons.lucide.R as LucideR
 
 /** The part of Appearance that's saved with the account, so it's the same on every device. */
 @Composable
-internal fun AccountAppearance(session: SessionController) {
+internal fun AccountAppearance(session: SessionController, onNavigation: () -> Unit) {
     val user = (session.state as? AuthState.Active)?.session?.user ?: return
+    SettingsRow(
+        title = stringResource(R.string.navigation_customize),
+        description = stringResource(R.string.navigation_customize_body),
+        icon = painterResource(LucideR.drawable.lucide_ic_panel_bottom),
+        onClick = onNavigation,
+    )
     SettingsGroupTitle(stringResource(R.string.name_paints))
     SettingsSwitch(
         title = stringResource(R.string.name_paints_off),

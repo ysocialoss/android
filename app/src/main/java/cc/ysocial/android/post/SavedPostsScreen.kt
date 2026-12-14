@@ -53,6 +53,7 @@ import cc.ysocial.android.ui.components.ProfileDivider
 import cc.ysocial.shared.api.PostsApi
 import cc.ysocial.shared.network.ApiError
 import com.composables.icons.lucide.R as LucideR
+import cc.ysocial.android.navigation.LocalFloatingNavPadding
 
 /** The viewer's saved posts, sliding in over the app. */
 @Composable
@@ -62,10 +63,10 @@ fun SavedPostsOverlay(visible: Boolean, api: PostsApi, onClose: () -> Unit) {
     }
 }
 
-/** Last saved first. A post leaves the list as soon as it's unsaved or deleted, or its author blocked. */
+/** Last saved first. Without [onBack] it's a tab of its own. A post leaves the list as soon as it's unsaved or deleted, or its author blocked. */
 @Composable
-private fun SavedPostsScreen(api: PostsApi, onBack: () -> Unit) {
-    BackHandler(onBack = onBack)
+internal fun SavedPostsScreen(api: PostsApi, onBack: (() -> Unit)?) {
+    if (onBack != null) BackHandler(onBack = onBack)
     val menu = LocalPostMenu.current
     val loaded = remember { mutableStateListOf<Post>() }
     var nextCursor by remember { mutableStateOf<String?>(null) }
@@ -109,10 +110,12 @@ private fun SavedPostsScreen(api: PostsApi, onBack: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(painterResource(LucideR.drawable.lucide_ic_arrow_left), stringResource(R.string.back))
+                if (onBack != null) {
+                    IconButton(onClick = onBack) {
+                        Icon(painterResource(LucideR.drawable.lucide_ic_arrow_left), stringResource(R.string.back))
+                    }
                 }
-                Column(Modifier.padding(start = 4.dp)) {
+                Column(Modifier.padding(start = if (onBack != null) 4.dp else 12.dp, top = if (onBack != null) 0.dp else 8.dp)) {
                     Text(stringResource(R.string.saved_posts), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     Text(
                         stringResource(R.string.saved_posts_private),
@@ -126,7 +129,10 @@ private fun SavedPostsScreen(api: PostsApi, onBack: () -> Unit) {
                 state = list,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp,
+                    bottom = maxOf(
+                        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp,
+                        LocalFloatingNavPadding.current,
+                    ),
                 ),
             ) {
                 items(posts, key = { it.id }) { post ->

@@ -12,6 +12,15 @@ import cc.ysocial.android.post.Post
 import cc.ysocial.android.post.menu.LocalPostMenu
 import cc.ysocial.shared.api.FeedSurface
 import cc.ysocial.shared.network.ApiError
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 
 /**
  * [HomeScreen] showing the [feeds] loaded from the API, with the viewer's [outgoing] posts (still
@@ -43,16 +52,30 @@ fun HomeFeedScreen(
                 ControlledFeed(feeds.latest, outgoing, top, header = { TrendingStrip(trending, active = shown) })
             }
         } else {
-            CompositionLocalProvider(LocalFeedPlace provides FeedPlace(FeedSurface.Following, shown)) {
-                ControlledFeed(
-                    feeds.following,
-                    outgoing,
-                    top,
-                    empty = stringResource(R.string.feed_following_empty),
-                    onScrolled = feeds::savePosition,
-                )
-            }
+            FollowingFeed(feeds, shown, outgoing, top)
         }
+    }
+}
+
+/** The feed of the people the viewer follows on its own, for those who have it in their navigation. */
+@Composable
+fun FollowingScreen(feeds: HomeFeeds, active: Boolean, outgoing: List<Post>) {
+    Column(Modifier.fillMaxSize()) {
+        Text(
+            stringResource(R.string.nav_following),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        FollowingFeed(feeds, active, outgoing, 0.dp)
+    }
+}
+
+@Composable
+private fun FollowingFeed(feeds: HomeFeeds, active: Boolean, outgoing: List<Post>, top: Dp) {
+    CompositionLocalProvider(LocalFeedPlace provides FeedPlace(FeedSurface.Following, active)) {
+        ControlledFeed(feeds.following, outgoing, top, empty = stringResource(R.string.feed_following_empty), onScrolled = feeds::savePosition)
     }
 }
 

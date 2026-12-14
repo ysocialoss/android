@@ -65,6 +65,8 @@ import cc.ysocial.android.R
 import cc.ysocial.shared.api.SearchApi
 import com.composables.icons.lucide.R as LucideR
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 
 /** The web's search tabs, in the same order. */
 enum class SearchTab(@StringRes val label: Int) {
@@ -84,11 +86,11 @@ fun SearchOverlay(visible: Boolean, api: SearchApi, recent: RecentSearches, onCl
 
 /**
  * People, posts and topics for what's typed, a moment after typing stops. The filters narrow posts,
- * and find them without any text too. Before that: recent searches.
+ * and find them without any text too. Before that: recent searches. Without [onBack] it's a tab of its own.
  */
 @Composable
-private fun SearchScreen(api: SearchApi, recent: RecentSearches, onBack: () -> Unit) {
-    BackHandler(onBack = onBack)
+internal fun SearchScreen(api: SearchApi, recent: RecentSearches, onBack: (() -> Unit)?) {
+    if (onBack != null) BackHandler(onBack = onBack)
     var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var query by rememberSaveable { mutableStateOf("") }
     var chosenTab by rememberSaveable { mutableStateOf(SearchTab.All) }
@@ -96,7 +98,7 @@ private fun SearchScreen(api: SearchApi, recent: RecentSearches, onBack: () -> U
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
-    LaunchedEffect(Unit) { if (field.text.isEmpty()) focus.requestFocus() }
+    LaunchedEffect(Unit) { if (onBack != null && field.text.isEmpty()) focus.requestFocus() }
     LaunchedEffect(field.text) {
         if (field.text.trim() == query) return@LaunchedEffect
         delay(DEBOUNCE_MS)
@@ -117,8 +119,12 @@ private fun SearchScreen(api: SearchApi, recent: RecentSearches, onBack: () -> U
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(painterResource(LucideR.drawable.lucide_ic_arrow_left), stringResource(R.string.back))
+                if (onBack != null) {
+                    IconButton(onClick = onBack) {
+                        Icon(painterResource(LucideR.drawable.lucide_ic_arrow_left), stringResource(R.string.back))
+                    }
+                } else {
+                    Spacer(Modifier.width(8.dp))
                 }
                 SearchField(
                     value = field,

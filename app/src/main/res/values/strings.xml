@@ -1368,4 +1368,23 @@
     <string name="site_links">Open ysocial links in the app</string>
     <string name="site_links_on">On. Links to posts, profiles, chats and invites open here.</string>
     <string name="site_links_off">Off. Add ysocial.cc on the next page to turn it on.</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_following">Following</string>
+    <string name="nav_messages">Messages</string>
+    <string name="nav_activity">Activity</string>
+    <string name="nav_profile">Profile</string>
+    <string name="nav_hidden">Hidden shortcuts</string>
+    <string name="nav_show_hidden">Show hidden</string>
+    <string name="navigation_customize">Customize navigation</string>
+    <string name="navigation_customize_body">Choose the shortcuts in the bar at the bottom</string>
+    <string name="navigation_customize_hint">Drag shortcuts by their handles to reorder them. This also changes your navigation on the web.</string>
+    <string name="navigation_show_hidden">Show hidden shortcuts in navigation</string>
+    <string name="navigation_show_hidden_body">Adds a button that opens them. Only on this phone.</string>
+    <string name="navigation_visible">Visible shortcuts</string>
+    <string name="navigation_none">No shortcuts are visible in navigation.</string>
+    <string name="navigation_hide">Hide %1$s</string>
+    <string name="navigation_show">Show %1$s</string>
+    <string name="navigation_up">Move up</string>
+    <string name="navigation_down">Move down</string>
+    <string name="navigation_reset">Restore defaults</string>
 </resources>
