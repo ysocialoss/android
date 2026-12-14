@@ -189,7 +189,48 @@
     <string name="post_load_failed">Couldn\'t load this post (%1$s).</string>
     <string name="post_thread_truncated">Some replies aren\'t shown. Open a reply to see more.</string>
     <string name="post_no_replies">No replies yet.</string>
-    <string name="post_continue_thread">Continue this thread</string>
+    <plurals name="post_continue_thread">
+        <item quantity="one">Continue thread (%1$d reply)</item>
+        <item quantity="other">Continue thread (%1$d replies)</item>
+    </plurals>
+    <plurals name="post_show_more_replies">
+        <item quantity="one">Show %1$d more reply</item>
+        <item quantity="other">Show %1$d more replies</item>
+    </plurals>
+    <plurals name="post_show_earlier">
+        <item quantity="one">Show %1$d earlier post</item>
+        <item quantity="other">Show %1$d earlier posts</item>
+    </plurals>
+    <plurals name="post_replies_hidden">
+        <item quantity="one">%1$d reply hidden</item>
+        <item quantity="other">%1$d replies hidden</item>
+    </plurals>
+    <string name="post_collapse_thread">Collapse thread by \@%1$s</string>
+    <string name="post_expand_thread">Expand thread by \@%1$s</string>
+    <string name="post_activity_button">Activity</string>
+    <string name="post_activity">Post activity</string>
+    <string name="post_activity_hint">See who liked, reposted, or quoted this post.</string>
+    <string name="post_activity_hint_poll">See who liked, reposted, quoted, or voted.</string>
+    <string name="post_activity_likes">Likes</string>
+    <string name="post_activity_reposts">Reposts</string>
+    <string name="post_activity_quotes">Quotes</string>
+    <string name="post_activity_voters">Voters</string>
+    <string name="post_activity_no_likes">No likes yet.</string>
+    <string name="post_activity_no_reposts">No reposts yet.</string>
+    <string name="post_activity_no_quotes">No quotes yet.</string>
+    <string name="post_activity_no_votes">No votes yet.</string>
+    <string name="post_activity_no_votes_for_options">No votes for the selected options.</string>
+    <string name="post_activity_all_votes">All</string>
+    <string name="post_activity_voted_for">Voted for %1$s</string>
+    <string name="post_activity_quoted">Quoted this post · view quote</string>
+    <string name="post_activity_failed">Couldn\'t load the activity.</string>
+    <!-- Topic pages -->
+    <plurals name="topic_posts">
+        <item quantity="one">%1$d post</item>
+        <item quantity="other">%1$d posts</item>
+    </plurals>
+    <string name="topic_empty">No posts use this topic yet.</string>
+    <string name="topic_failed">Couldn\'t load this topic.</string>
     <string name="replying_to">Replying to @%1$s</string>
     <string name="reply_to_post_instead">Reply to the post instead</string>
     <string name="sign_in_to_reply">Sign in to reply</string>
@@ -476,11 +517,13 @@
     <string name="share_copied">Copied</string>
     <string name="share_sent">Sent</string>
     <string name="share_more">More</string>
-    <string name="share_add">Add</string>
+    <string name="share_image">Image</string>
+    <string name="share_apps">Apps</string>
+    <string name="share_note">Add a message (optional)</string>
     <string name="share_send_to_title">Send to</string>
     <string name="share_send_to">Send to %1$s</string>
-    <string name="share_send_to_many">Send to %1$d people</string>
-    <string name="share_send_failed">Couldn\'t send to @%1$s. %2$s</string>
+    <string name="share_send_to_many">Send to %1$d chats</string>
+    <string name="share_send_failed">Couldn\'t send to %1$s. %2$s</string>
     <string name="share_sign_in_posts">Sign in to send posts in Messages.</string>
     <string name="share_sign_in_profiles">Sign in to send profiles in Messages.</string>
     <string name="share_dm_setup">Messages isn\'t set up on this phone yet. Open Messages to set it up.</string>
@@ -598,4 +641,96 @@
     <string name="legal_fraud">Fraud or scams (§ 263 StGB)</string>
     <string name="legal_youth_protection">Content harmful to minors (JMStV)</string>
     <string name="legal_other">Another law</string>
+
+    <!-- Finding people by name -->
+    <string name="people_search_hint">Find someone by their name or \@handle.</string>
+    <string name="people_search_placeholder">Search people</string>
+    <string name="people_search_start">Start typing a name or handle.</string>
+    <string name="people_search_empty">No one found for “%1$s”.</string>
+
+    <!-- Translating posts -->
+    <string name="translate">Translate</string>
+    <string name="translating">Translating…</string>
+    <string name="show_original">Show original</string>
+    <string name="translated">Translated.</string>
+    <string name="translated_from">Translated from %1$s.</string>
+    <string name="translate_not_needed">Already in your language.</string>
+    <string name="translate_unavailable">Translation isn\'t available right now.</string>
+    <string name="translate_busy">Translation is busy. Try again in a moment.</string>
+    <string name="translate_limit">You\'ve translated a lot recently. Try again in a few minutes.</string>
+    <string name="translate_unsupported">This language isn\'t supported for translation.</string>
+
+    <!-- Starting a voice chat -->
+    <string name="voice_chat">Voice chat</string>
+    <string name="voice_chat_start">Start voice chat</string>
+    <string name="voice_chat_close">Close voice chat</string>
+    <string name="voice_chat_title">Title</string>
+    <string name="voice_chat_who">Who can join</string>
+    <string name="voice_chat_people">People</string>
+    <string name="voice_chat_friends">Friends</string>
+    <string name="voice_chat_everyone">Everyone</string>
+    <string name="voice_chat_people_hint">Only the people you invite can see this post and join.</string>
+    <string name="voice_chat_friends_hint">Only people you follow who follow you back can see this post and join.</string>
+    <string name="voice_chat_everyone_lead">Anyone can listen in.</string>
+    <string name="voice_chat_everyone_hint">Everyone on ysocial, including strangers, can see this post, join and hear you.</string>
+    <string name="voice_chat_invite">Invite people</string>
+    <string name="voice_chat_invite_full">Invite limit reached</string>
+    <string name="voice_chat_invited">Invited</string>
+    <string name="voice_chat_uninvite">Remove %1$s</string>
+    <string name="voice_chat_browser">Talking isn\'t in the app yet, so your voice chat opens in the browser.</string>
+    <string name="voice_chat_open">Open VC</string>
+    <string name="voice_chat_leave_body">Voice chats can\'t be saved in drafts.</string>
+    <string name="voice_chat_error_unavailable">Voice chats are not available right now.</string>
+    <string name="voice_chat_error_live">You already have a live voice chat. End it first.</string>
+    <string name="voice_chat_error_invitees">Pick at least one person who can join.</string>
+
+    <!-- Cropping an image -->
+    <string name="composer_crop_image">Crop image %1$d</string>
+    <string name="crop_image">Crop image</string>
+    <string name="crop_area">Image crop area</string>
+    <string name="crop_original">Original</string>
+    <string name="crop_free">Free</string>
+    <string name="crop_rotate">Rotate image left</string>
+    <string name="crop_flip">Flip image horizontally</string>
+    <string name="crop_zoom">Zoom</string>
+    <string name="crop_save">Save</string>
+    <string name="cropping">Cropping…</string>
+    <string name="crop_failed">This image could not be cropped. You can still post it as it is.</string>
+    <string name="crop_open_failed">This image could not open for cropping. You can still post it as it is.</string>
+
+    <!-- Sharing a post as an image -->
+    <string name="share_image_title">Share as image</string>
+    <string name="share_image_style">Style</string>
+    <string name="share_image_colors">Colors</string>
+    <string name="share_image_format">Format</string>
+    <string name="share_style_clean">Clean</string>
+    <string name="share_style_card">Card</string>
+    <string name="share_style_poster">Poster</string>
+    <string name="share_style_quote">Quote</string>
+    <string name="share_style_aurora">Aurora</string>
+    <string name="share_style_sticker">Sticker</string>
+    <string name="share_style_bubble">Bubble</string>
+    <string name="share_style_echo">Echo</string>
+    <string name="share_format_story">Story</string>
+    <string name="share_format_portrait">Portrait</string>
+    <string name="share_format_square">Square</string>
+    <string name="share_image_stats">Show likes and replies</string>
+    <string name="share_image_download">Download</string>
+    <string name="share_image_copy">Copy</string>
+    <string name="share_image_preview">Style preview</string>
+    <string name="share_image_saved">Saved to your photos</string>
+    <string name="share_image_copied">Image copied</string>
+    <string name="share_image_failed">The image could not be created.</string>
+    <string name="share_image_from">Shared from ysocial</string>
+    <string name="share_image_likes">likes</string>
+    <string name="share_image_replies">replies</string>
+    <string name="share_image_live">Live now</string>
+    <plurals name="share_image_votes">
+        <item quantity="one">%1$d vote</item>
+        <item quantity="other">%1$d votes</item>
+    </plurals>
+    <plurals name="share_image_people">
+        <item quantity="one">%1$d person</item>
+        <item quantity="other">%1$d people</item>
+    </plurals>
 </resources>

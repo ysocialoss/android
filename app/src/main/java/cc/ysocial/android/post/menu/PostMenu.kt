@@ -53,7 +53,9 @@ import androidx.compose.ui.unit.dp
 import cc.ysocial.android.BuildConfig
 import cc.ysocial.android.R
 import cc.ysocial.android.post.AvatarSize
+import cc.ysocial.android.post.LocalPostTranslations
 import cc.ysocial.android.post.Post
+import cc.ysocial.android.post.TranslationState
 import com.composables.icons.lucide.R as LucideR
 import kotlinx.coroutines.launch
 import cc.ysocial.android.post.PostAuthor
@@ -169,6 +171,20 @@ private fun PostMenuSheet(controller: PostMenuController, target: MenuTarget) {
                 stringResource(if (post.saved) R.string.unsave_post else R.string.save_post),
                 enabled = !controller.isSaving(post),
             ) { choose { controller.toggleSaved(post) } }
+            val translations = LocalPostTranslations.current
+            if (translations != null && translations.canTranslate(post)) {
+                val translation = translations.state(post)
+                val label = when {
+                    translation is TranslationState.Loading -> R.string.translating
+                    translation is TranslationState.Done && translation.shown -> R.string.show_original
+                    else -> R.string.translate
+                }
+                MenuRow(
+                    LucideR.drawable.lucide_ic_languages,
+                    stringResource(label),
+                    enabled = translation !is TranslationState.Loading,
+                ) { choose { translations.toggle(post) } }
+            }
             target.whyShown?.let { why ->
                 MenuRow(LucideR.drawable.lucide_ic_info, stringResource(R.string.why_shown)) {
                     choose { controller.explain(why) }

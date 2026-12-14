@@ -46,6 +46,17 @@
             </intent-filter>
         </activity>
 
+        <!-- Lets other apps read an image the user shares or copies. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_files" />
+        </provider>
+
         <!--
             Launcher entries. Exactly one is enabled at a time; LauncherIcon switches between
             them for the seasonal branding (same set as web/src/lib/branding.ts).

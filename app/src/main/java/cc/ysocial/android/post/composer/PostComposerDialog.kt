@@ -95,6 +95,8 @@ import com.composables.icons.lucide.R as LucideR
 fun PostComposerDialog(
     controller: PostComposerController,
     avatarUrl: String?,
+    /** The viewer's id, left out when inviting people to a voice chat. */
+    viewerId: String? = null,
     postError: ApiError?,
     onClearPostError: () -> Unit,
     onDismiss: () -> Unit,
@@ -112,6 +114,7 @@ fun PostComposerDialog(
     LaunchedEffect(Unit) {
         focus.requestFocus()
         controller.loadDrafts()
+        controller.loadVoiceChats()
     }
 
     controller.notice?.let { notice ->
@@ -196,6 +199,18 @@ fun PostComposerDialog(
                 ) {
                     // The post being answered, above the reply, as the conversation reads.
                     replyTo?.let { ComposerReplyContext(it) }
+                    val voiceChat = controller.voiceChat
+                    if (voiceChat != null) {
+                        VoiceChatFields(
+                            controller = controller,
+                            chat = voiceChat,
+                            viewerId = viewerId,
+                            onTitleChange = { if (postError != null) onClearPostError() },
+                            onOpen = ::publish,
+                        )
+                        postError?.let { MessageText(composerMessage(it)) }
+                        return@Column
+                    }
                     Row {
                         UserAvatar(url = avatarUrl, modifier = Modifier.padding(top = 4.dp).size(40.dp))
                         Spacer(Modifier.width(12.dp))
@@ -242,7 +257,7 @@ fun PostComposerDialog(
                         onCancel = controller::cancelRecording,
                         onSend = controller::finishRecording,
                     )
-                } else {
+                } else if (controller.voiceChat == null) {
                     ComposerBottomBar(
                         controller = controller,
                         onDrafts = { draftsOpen = true },
@@ -264,6 +279,9 @@ fun PostComposerDialog(
         }
         if (songPicker) SongPickerSheet(controller, onDismiss = { songPicker = false })
         if (draftsOpen) DraftsSheet(controller, onDismiss = { draftsOpen = false })
+        controller.cropping?.let { image ->
+            ImageCropDialog(load = { controller.bitmap(image) }, onSave = controller::saveCrop, onDismiss = controller::cancelCrop)
+        }
         if (leaving) {
             LeaveDialog(
                 controller = controller,
@@ -347,7 +365,7 @@ private fun ComposerAttachments(controller: PostComposerController) {
             RemoveButton(stringResource(R.string.composer_remove_song), Modifier.align(Alignment.TopEnd), controller::removeSong)
         }
     }
-    if (controller.images.isNotEmpty()) ComposerImages(controller.images, controller::removeImage)
+    if (controller.images.isNotEmpty()) ComposerImages(controller.images, controller::removeImage, controller::crop)
     controller.imageError?.let { MessageText(it) }
     controller.poll?.let { poll ->
         PollFields(poll, controller::updatePoll, controller::removePoll, enabled = true)
@@ -421,6 +439,17 @@ private fun ComposerActions(
                         onPickAudio()
                     },
                 )
+                if (controller.voiceChatsAvailable) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.voice_chat_start)) },
+                        leadingIcon = { Icon(painterResource(LucideR.drawable.lucide_ic_audio_lines), null, Modifier.size(18.dp)) },
+                        enabled = controller.canStartVoiceChat,
+                        onClick = {
+                            onAttachMenu(false)
+                            controller.startVoiceChat()
+                        },
+                    )
+                }
             }
         }
         val gifLabel = stringResource(if (controller.gif != null) R.string.composer_change_gif else R.string.composer_add_gif)
@@ -514,6 +543,7 @@ private fun LeaveDialog(controller: PostComposerController, onStay: () -> Unit, 
             Text(
                 stringResource(
                     when {
+                        controller.voiceChat != null -> R.string.voice_chat_leave_body
                         controller.canSaveDraft || voice == null -> R.string.composer_leave_body
                         voice.isAudioFile -> R.string.composer_leave_body_audio
                         else -> R.string.composer_leave_body_voice

@@ -1,5 +1,6 @@
 package cc.ysocial.android.post.composer
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -209,9 +210,9 @@ internal fun PollFields(poll: DraftPoll, onChange: (DraftPoll) -> Unit, onRemove
     }
 }
 
-/** The attached images, small, each with a remove button, or a spinner while it's checked. */
+/** The attached images, small: each can be cropped by tapping it or its button, or removed; a spinner while it's checked. */
 @Composable
-internal fun ComposerImages(images: List<ComposerImage>, onRemove: (ComposerImage) -> Unit) {
+internal fun ComposerImages(images: List<ComposerImage>, onRemove: (ComposerImage) -> Unit, onCrop: (ComposerImage) -> Unit) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -241,6 +242,11 @@ internal fun ComposerImages(images: List<ComposerImage>, onRemove: (ComposerImag
                     RemoveButton(stringResource(R.string.composer_remove_image, index + 1), Modifier.align(Alignment.TopEnd).padding(4.dp)) {
                         onRemove(image)
                     }
+                    RoundButton(
+                        LucideR.drawable.lucide_ic_crop,
+                        stringResource(R.string.composer_crop_image, index + 1),
+                        Modifier.align(Alignment.BottomStart).padding(4.dp),
+                    ) { onCrop(image) }
                 }
             }
         }
@@ -249,7 +255,11 @@ internal fun ComposerImages(images: List<ComposerImage>, onRemove: (ComposerImag
 
 /** A small round X over an attachment. */
 @Composable
-internal fun RemoveButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun RemoveButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) =
+    RoundButton(LucideR.drawable.lucide_ic_x, label, modifier, onClick)
+
+@Composable
+private fun RoundButton(@DrawableRes icon: Int, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = CircleShape,
@@ -258,7 +268,7 @@ internal fun RemoveButton(label: String, modifier: Modifier = Modifier, onClick:
         modifier = modifier.size(26.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(painterResource(LucideR.drawable.lucide_ic_x), label, Modifier.size(14.dp))
+            Icon(painterResource(icon), label, Modifier.size(14.dp))
         }
     }
 }

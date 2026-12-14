@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import cc.ysocial.android.post.composer.OutgoingPost
 import cc.ysocial.shared.api.PostsApi
+import cc.ysocial.shared.contract.PostPoll
 import cc.ysocial.shared.network.ApiError
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
@@ -27,7 +28,7 @@ data class PostState(
 private val Post.loadedState get() = PostState(liked, likes, reposted, reposts, replies)
 
 /**
- * Likes, reposts and replies, sent to the API. Taps show at once and are corrected to the
+ * Likes, reposts, poll votes and replies, sent to the API. Taps show at once and are corrected to the
  * server's counts when it answers, or undone if it fails. The state is kept per post id, so a
  * post shows the same in the feed and on the profile, until that post is loaded again with
  * different data (the fresh data wins then).
@@ -99,6 +100,35 @@ class PostInteractions(
             } catch (failure: ApiError) {
                 update(post) { it.copy(reposted = before.reposted, reposts = before.reposts) }
                 onError(failure)
+            }
+        }
+    }
+
+    /** Per post with a poll: the poll it was loaded with, and the poll after the viewer's vote. */
+    private val polls = mutableStateMapOf<String, Pair<PostPoll, PostPoll>>()
+    private val voting = HashSet<String>()
+
+    /** The post's poll with the viewer's vote, or null if it has none. */
+    fun poll(post: Post): PostPoll? {
+        val loaded = post.attachments.poll ?: return null
+        val (base, current) = polls[post.id] ?: return loaded
+        return if (base == loaded) current else loaded
+    }
+
+    /** Votes for an option of the post's poll, or moves the vote there. A vote can't be taken back. */
+    fun vote(post: Post, option: Int) = whenSignedIn {
+        val loaded = post.attachments.poll ?: return@whenSignedIn
+        val before = poll(post) ?: return@whenSignedIn
+        if (before.selectedOption == option || !voting.add(post.id)) return@whenSignedIn
+        polls[post.id] = loaded to before.withVote(option)
+        scope.launch {
+            try {
+                polls[post.id] = loaded to api.vote(post.id, option)
+            } catch (failure: ApiError) {
+                polls[post.id] = loaded to before
+                onError(failure)
+            } finally {
+                voting -= post.id
             }
         }
     }
@@ -244,6 +274,15 @@ class PostInteractions(
         changes[post.id] = loaded to change(current)
     }
 }
+
+/** The poll as it looks once the viewer's vote is on [option] instead of where it was. */
+internal fun PostPoll.withVote(option: Int): PostPoll = copy(
+    options = options.mapIndexed { index, it ->
+        val change = (if (index == option) 1 else 0) - (if (index == selectedOption) 1 else 0)
+        if (change == 0) it else it.copy(votes = (it.votes + change).coerceAtLeast(0))
+    },
+    selectedOption = option,
+)
 
 /** Marks the id of a [Post.pending] post, which the server doesn't know. */
 const val PENDING_PREFIX = "pending:"

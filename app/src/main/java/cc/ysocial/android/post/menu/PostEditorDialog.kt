@@ -45,6 +45,8 @@ import androidx.compose.ui.window.DialogProperties
 import cc.ysocial.android.R
 import cc.ysocial.android.post.LocalOpenPost
 import cc.ysocial.android.post.LocalOpenProfile
+import cc.ysocial.android.post.LocalOpenTopic
+import cc.ysocial.android.post.LocalPostInteractions
 import cc.ysocial.android.post.PostBody
 import cc.ysocial.android.post.PostTextStyle
 import cc.ysocial.android.post.composer.ComposerTextField
@@ -131,8 +133,13 @@ internal fun PostEditorDialog(controller: PostMenuController, editor: PostEditor
                                 onChange = { editor.error = null },
                                 focus = focus,
                             )
-                            // What the post carries, for context: tapping it must not leave the editor.
-                            CompositionLocalProvider(LocalOpenPost provides null, LocalOpenProfile provides null) {
+                            // What the post carries, for context: tapping it must not leave the editor, or vote.
+                            CompositionLocalProvider(
+                                LocalOpenPost provides null,
+                                LocalOpenProfile provides null,
+                                LocalOpenTopic provides null,
+                                LocalPostInteractions provides null,
+                            ) {
                                 PostBody(editor.post.copy(text = ""), PostTextStyle, Modifier.padding(top = 4.dp))
                             }
                         }

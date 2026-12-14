@@ -43,6 +43,7 @@ import cc.ysocial.android.post.Post
 import cc.ysocial.android.relations.LocalRelations
 import cc.ysocial.android.relations.RelationsController
 import cc.ysocial.android.relations.RelationsHost
+import cc.ysocial.shared.api.FeedApi
 import cc.ysocial.shared.api.PostsApi
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
@@ -59,6 +60,12 @@ import cc.ysocial.android.post.LocalQuoteHandler
 import cc.ysocial.android.share.LocalShare
 import cc.ysocial.android.share.ShareSheet
 import cc.ysocial.android.share.ShareTarget
+import cc.ysocial.android.share.ShareImageDialog
+import cc.ysocial.android.share.openInBrowser
+import cc.ysocial.android.post.LocalPostTranslations
+import cc.ysocial.android.post.PostTranslations
+import cc.ysocial.shared.api.SuggestionsApi
+import cc.ysocial.shared.share.ShareLinks
 import cc.ysocial.android.post.composer.PostComposerDialog
 import cc.ysocial.android.post.composer.PostComposers
 import cc.ysocial.android.post.ApprovalPromptDialog
@@ -69,6 +76,8 @@ import cc.ysocial.android.navigation.SignedInAccount
 import cc.ysocial.android.profile.AccountProfileScreen
 import cc.ysocial.android.profile.UserProfileScreen
 import cc.ysocial.android.post.LocalOpenProfile
+import cc.ysocial.android.post.LocalOpenTopic
+import cc.ysocial.android.post.TopicScreen
 import cc.ysocial.shared.contract.ProfilePage
 import cc.ysocial.shared.api.ProfilesApi
 import cc.ysocial.android.settings.AppearanceSettings
@@ -116,11 +125,14 @@ class MainActivity : ComponentActivity() {
                             realtime = app.realtime,
                             dm = app.dm,
                             posts = app.posts,
+                            feed = app.feed,
                             composers = app.composers,
                             postMenu = app.postMenu,
                             relations = app.relations,
                             appearance = appearance,
                             changelog = app.changelog,
+                            translations = app.translations,
+                            suggestions = app.suggestions,
                         )
                     }
                 }
@@ -154,11 +166,14 @@ private fun AuthGate(
     realtime: RealtimeController,
     dm: DmController,
     posts: PostsApi,
+    feed: FeedApi,
     composers: PostComposers,
     postMenu: PostMenuController,
     relations: RelationsController,
     appearance: AppearanceSettings,
     changelog: ChangelogController,
+    translations: PostTranslations,
+    suggestions: SuggestionsApi,
 ) {
     val context = LocalContext.current
     val state = session.state
@@ -203,7 +218,7 @@ private fun AuthGate(
         }
     }
     // Open post and profile views, newest on top; back closes the top one. "r:" marks a post opened
-    // to reply, "u:" a profile by handle.
+    // to reply, "u:" a profile by handle, "t:" a topic.
     val postStack = rememberSaveable(saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() })) {
         mutableStateListOf<String>()
     }
@@ -211,6 +226,7 @@ private fun AuthGate(
     val openProfile: (String) -> Unit = { handle ->
         if (!postStack.lastOrNull().equals("u:$handle", ignoreCase = true)) postStack.add("u:$handle")
     }
+    val openTopic: (String) -> Unit = { topic -> if (postStack.lastOrNull() != "t:$topic") postStack.add("t:$topic") }
     // Outside a post view, the reply button opens the post's view ready to reply.
     val replyTo: (Post) -> Unit = { post ->
         if (!interactions.canReply) interactions.promptForAccess() else postStack.add("r:" + post.id)
@@ -232,6 +248,8 @@ private fun AuthGate(
     // The share sheet of a post or profile, while it's open.
     var sharing by remember { mutableStateOf<ShareTarget?>(null) }
     val share: (ShareTarget) -> Unit = { sharing = it }
+    // The post being made into an image to share.
+    var sharingImage by remember { mutableStateOf<Post?>(null) }
     // The full changelog, from the profile's megaphone button.
     var changelogOpen by rememberSaveable { mutableStateOf(false) }
     // Saved posts, from the profile's bookmark button.
@@ -250,11 +268,13 @@ private fun AuthGate(
             LocalPostInteractions provides interactions,
             LocalOpenPost provides openPost,
             LocalOpenProfile provides openProfile,
+            LocalOpenTopic provides openTopic,
             LocalReplyHandler provides replyTo,
             LocalQuoteHandler provides quotePost,
             LocalShare provides share,
             LocalPostMenu provides postMenu,
             LocalRelations provides relations,
+            LocalPostTranslations provides translations,
         ) {
             MainScreen(
                 appearance = appearance,
@@ -294,11 +314,13 @@ private fun AuthGate(
             LocalPostInteractions provides interactions,
             LocalOpenPost provides openPost,
             LocalOpenProfile provides openProfile,
+            LocalOpenTopic provides openTopic,
             LocalReplyHandler provides replyTo,
             LocalQuoteHandler provides quotePost,
             LocalShare provides share,
             LocalPostMenu provides postMenu,
             LocalRelations provides relations,
+            LocalPostTranslations provides translations,
         ) {
             // An open chat covers the tabs; posts and profiles opened from it go on top.
             val dmSession = dm.session
@@ -322,7 +344,14 @@ private fun AuthGate(
             // Keyed by position, so each stacked view keeps its own scroll and loaded thread.
             postStack.forEachIndexed { index, entry ->
                 key(index, entry) {
-                    if (index == postStack.lastIndex && entry.startsWith("u:")) {
+                    if (entry.startsWith("t:")) {
+                        // Stays under what's opened from it, so back returns to the same place in the list.
+                        TopicScreen(
+                            topic = entry.removePrefix("t:"),
+                            feed = feed,
+                            onBack = { postStack.removeAt(postStack.lastIndex) },
+                        )
+                    } else if (index == postStack.lastIndex && entry.startsWith("u:")) {
                         UserProfileScreen(
                             handle = entry.removePrefix("u:"),
                             api = profiles,
@@ -355,12 +384,27 @@ private fun AuthGate(
             load = changelog::history,
             onClose = { changelogOpen = false },
         )
-        sharing?.let { target -> ShareSheet(target = target, dm = dm, onDismiss = { sharing = null }) }
+        sharing?.let { target ->
+            ShareSheet(
+                target = target,
+                dm = dm,
+                suggestions = suggestions,
+                onShareImage = { sharingImage = it },
+                onDismiss = { sharing = null },
+            )
+        }
+        sharingImage?.let { post ->
+            // With the viewer's own like counted.
+            CompositionLocalProvider(LocalPostInteractions provides interactions) {
+                ShareImageDialog(post = post, onDismiss = { sharingImage = null })
+            }
+        }
         val newPost = composers.newPost
         if (newPostOpen && active != null && newPost != null) {
             PostComposerDialog(
                 controller = newPost,
                 avatarUrl = account?.avatarUrl,
+                viewerId = composerViewer,
                 postError = interactions.postError,
                 onClearPostError = interactions::clearPostError,
                 onDismiss = {
@@ -373,6 +417,8 @@ private fun AuthGate(
                         outgoing,
                         onSent = { post ->
                             homeFeed.addOwnPost(post)
+                            // Talking isn't in the app yet, and the server ends a chat nobody joins.
+                            if (post.attachments.voiceChat != null) openInBrowser(context, ShareLinks.post(BuildConfig.API_URL, post.id))
                             outgoing.draftId?.let(newPost::draftPosted)
                         },
                         onFailed = { failed ->

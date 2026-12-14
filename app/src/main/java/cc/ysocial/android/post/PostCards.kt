@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -45,6 +47,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -72,9 +75,10 @@ private val Muted @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
 /**
  * A poll's results, like a fieldset: the title with whether votes are public, each option's share
  * as a bar behind it (the viewer's own vote in the brand colour, with a check), and the total.
+ * With [onVote], tapping an option votes for it.
  */
 @Composable
-internal fun PollCard(poll: PostPoll, modifier: Modifier = Modifier) {
+internal fun PollCard(poll: PostPoll, modifier: Modifier = Modifier, onVote: ((Int) -> Unit)? = null) {
     val total = poll.totalVotes
     Column(
         modifier
@@ -95,7 +99,7 @@ internal fun PollCard(poll: PostPoll, modifier: Modifier = Modifier) {
             Spacer(Modifier.width(4.dp))
             Text(poll.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
         }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             poll.options.forEachIndexed { index, option ->
                 val share by animateFloatAsState(poll.share(option), tween(500), label = "share")
                 val selected = poll.selectedOption == index
@@ -106,12 +110,16 @@ internal fun PollCard(poll: PostPoll, modifier: Modifier = Modifier) {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 40.dp)
+                        .heightIn(min = 44.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
                         .drawBehind {
                             if (share > 0f) drawRoundRect(fill, size = size.copy(width = size.width * share), cornerRadius = CornerRadius(8.dp.toPx()))
                         }
+                        .then(
+                            if (onVote == null) Modifier
+                            else Modifier.selectable(selected = selected, role = Role.RadioButton) { onVote(index) },
+                        )
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                         .semantics(mergeDescendants = true) {
                             contentDescription = listOfNotNull(option.label, percent, votes, yourVote.takeIf { selected }).joinToString(", ")

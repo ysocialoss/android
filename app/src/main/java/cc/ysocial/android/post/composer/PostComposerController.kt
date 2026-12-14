@@ -1,6 +1,7 @@
 package cc.ysocial.android.post.composer
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.compose.runtime.derivedStateOf
@@ -17,6 +18,7 @@ import cc.ysocial.android.post.Post
 import cc.ysocial.android.post.PostAttachments
 import cc.ysocial.shared.api.DraftGif
 import cc.ysocial.shared.api.DraftPoll
+import cc.ysocial.shared.api.FoundUser
 import cc.ysocial.shared.api.GifItem
 import cc.ysocial.shared.api.PostDraft
 import cc.ysocial.shared.api.PostDraftInput
@@ -24,6 +26,7 @@ import cc.ysocial.shared.api.PostImagesApi
 import cc.ysocial.shared.api.PostInput
 import cc.ysocial.shared.api.SongSearchItem
 import cc.ysocial.shared.api.TopicCount
+import cc.ysocial.shared.api.VoiceChatAudience
 import cc.ysocial.shared.api.VoiceDraft
 import cc.ysocial.shared.api.VoicesApi
 import cc.ysocial.shared.composer.ComposerInspiration
@@ -38,13 +41,18 @@ import cc.ysocial.shared.contract.PostImage
 import cc.ysocial.shared.contract.PostPoll
 import cc.ysocial.shared.contract.PostSong
 import cc.ysocial.shared.contract.PostVoice
+import cc.ysocial.shared.contract.PostVoiceChat
 import cc.ysocial.shared.contract.User
 import cc.ysocial.shared.network.MediaUrl
+import coil3.imageLoader
 import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
 import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.toBitmap
 import java.io.ByteArrayOutputStream
 import java.util.UUID
+import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +61,10 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import coil3.size.Size as CoilSize
+
+private val lineBreak = Regex("\\s*[\r\n\u2028\u2029]+\\s*")
+private const val CROP_QUALITY = 92
 
 /** An image in the composer: still being checked by the server, or uploaded. [model] is what Coil shows. */
 sealed interface ComposerImage {
@@ -74,6 +86,12 @@ sealed interface ComposerVoice {
     class Ready(val draft: VoiceDraft, val local: ByteArray?) : ComposerVoice
 }
 
+/** The voice chat the composer is about to start: who can join, and the people invited. The text is its title. */
+data class ComposerVoiceChat(
+    val audience: VoiceChatAudience = VoiceChatAudience.Friends,
+    val invitees: List<FoundUser> = emptyList(),
+)
+
 /** A post handed off to be sent, with what's needed to put it back if sending fails. */
 class OutgoingPost(
     val input: PostInput,
@@ -94,6 +112,7 @@ class Restorable internal constructor(
     internal val voice: VoiceDraft?,
     internal val voiceLocal: ByteArray?,
     internal val draftId: String?,
+    internal val voiceChat: ComposerVoiceChat? = null,
 )
 
 /**
@@ -130,6 +149,7 @@ class PostComposerController(
     }
 
     val gifsApi get() = apis.gifs
+    val suggestionsApi get() = apis.suggestions
 
     var text by mutableStateOf(TextFieldValue(""))
         private set
@@ -144,6 +164,18 @@ class PostComposerController(
         private set
 
     val images = mutableStateListOf<ComposerImage>()
+
+    /** The image being cropped. */
+    var cropping by mutableStateOf<ComposerImage.Ready?>(null)
+        private set
+
+    /** Set while the composer starts a voice chat instead of writing a post. */
+    var voiceChat by mutableStateOf<ComposerVoiceChat?>(null)
+        private set
+
+    /** Whether the server has voice chats turned on. */
+    var voiceChatsAvailable by mutableStateOf(false)
+        private set
 
     var imageError by mutableStateOf<ComposerMessage?>(null)
         private set
@@ -201,9 +233,11 @@ class PostComposerController(
         )
 
     val length: Int by derivedStateOf { PostComposer.length(text.text) }
-    val canPublish: Boolean by derivedStateOf { PostComposer.canPublish(state) }
+    val canPublish: Boolean by derivedStateOf {
+        if (voiceChat != null) canPost() && voiceChatInput() != null else PostComposer.canPublish(state)
+    }
     val hasContent: Boolean by derivedStateOf { PostComposer.hasContent(state) || images.isNotEmpty() || voiceBusy }
-    val canSaveDraft: Boolean by derivedStateOf { draftsEnabled && PostComposer.canSaveDraft(state) }
+    val canSaveDraft: Boolean by derivedStateOf { draftsEnabled && voiceChat == null && PostComposer.canSaveDraft(state) }
 
     /** Whether there's something that would be lost: content that isn't saved as it is. */
     val dirty: Boolean by derivedStateOf { hasContent && snapshot() != baseline }
@@ -229,7 +263,12 @@ class PostComposerController(
     fun onTextChange(value: TextFieldValue) {
         // At most two blank lines in a row, like the server allows.
         val limited = PostComposer.limitBlankLines(value.text, value.selection.end)
-        text = if (limited.text == value.text) value else TextFieldValue(limited.text, TextRange(limited.caret))
+        text = when {
+            // A voice chat's title is on one line.
+            voiceChat != null -> value.copy(text = value.text.replace(lineBreak, " "))
+            limited.text == value.text -> value
+            else -> TextFieldValue(limited.text, TextRange(limited.caret))
+        }
         updateSuggestions()
     }
 
@@ -418,6 +457,102 @@ class PostComposerController(
     }
 
     private class ImageTooLarge : Exception()
+
+    /** Opens [image] for cropping. */
+    fun crop(image: ComposerImage) {
+        cropping = image as? ComposerImage.Ready
+    }
+
+    fun cancelCrop() {
+        cropping = null
+    }
+
+    /** [image] as a bitmap to crop, or null when it can't be read. */
+    suspend fun bitmap(image: ComposerImage.Ready): Bitmap? = when (val model = image.model) {
+        is ByteArray -> withContext(Dispatchers.Default) { DmMedia.decode(model) }
+        is ImageRequest -> {
+            val request = model.newBuilder().size(CoilSize.ORIGINAL).allowHardware(false).build()
+            context.imageLoader.execute(request).image?.toBitmap()
+        }
+        else -> null
+    }
+
+    /** Puts [bitmap] in the place of the image being cropped, uploading it like a picked one. */
+    fun saveCrop(bitmap: Bitmap) {
+        val before = cropping ?: return
+        cropping = null
+        val index = images.indexOfFirst { it.key == before.key }
+        if (index < 0) return
+        imageError = null
+        images[index] = ComposerImage.Checking(before.key, bitmap)
+        scope.launch {
+            // Where it is by now; gone when the composer was emptied meanwhile.
+            fun replace(image: ComposerImage): Boolean {
+                val at = images.indexOfFirst { it.key == before.key }
+                if (at >= 0) images[at] = image
+                return at >= 0
+            }
+            try {
+                val bytes = withContext(Dispatchers.Default) { checkNotNull(DmMedia.encodeWebp(bitmap, CROP_QUALITY)) }
+                if (bytes.size > PostImagesApi.MAX_BYTES) throw ImageTooLarge()
+                val uploaded = apis.images.upload(bytes, "image.webp")
+                if (!replace(ComposerImage.Ready(before.key, uploaded.id, bytes))) discardImage(uploaded.id)
+                discardImage(before.id)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Exception) {
+                if (replace(before)) {
+                    imageError = if (failure is ImageTooLarge) ComposerMessage(R.string.composer_error_image_too_large) else composerMessage(failure)
+                } else {
+                    discardImage(before.id)
+                }
+            }
+        }
+    }
+
+    // ---- Voice chats ----
+
+    /** Finds out whether voice chats can be offered. */
+    fun loadVoiceChats() {
+        if (!draftsEnabled) return
+        scope.launch {
+            try {
+                voiceChatsAvailable = apis.voiceChats.available()
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                // Not offered then.
+            }
+        }
+    }
+
+    /** A voice chat has a title only, so nothing else may be attached. */
+    val canStartVoiceChat: Boolean
+        get() = gif == null && song == null && poll == null && images.isEmpty() && voice == ComposerVoice.Idle
+
+    fun startVoiceChat() {
+        if (!canStartVoiceChat) return
+        voiceChat = ComposerVoiceChat()
+        val title = text.text.trim().replace(lineBreak, " ")
+        text = TextFieldValue(title, TextRange(title.length))
+        updateSuggestions()
+    }
+
+    fun updateVoiceChat(value: ComposerVoiceChat) {
+        voiceChat = value
+    }
+
+    /** Back to writing a post, keeping the title as its text. */
+    fun closeVoiceChat() {
+        voiceChat = null
+        updateSuggestions()
+    }
+
+    private fun voiceChatInput(): PostInput? = voiceChat?.let { chat ->
+        // People invited before switching to another audience aren't invited.
+        val invitees = if (chat.audience == VoiceChatAudience.People) chat.invitees.map { it.id } else emptyList()
+        PostComposer.voiceChatPost(text.text, chat.audience, invitees)
+    }
 
     fun removeImage(image: ComposerImage) {
         images.removeAll { it.key == image.key }
@@ -667,6 +802,7 @@ class PostComposerController(
             } catch (_: Exception) {
                 picked
             }
+            voiceChat = null
             replaceImages(chosen.imageIds)
             text = TextFieldValue(chosen.content, TextRange(chosen.content.length))
             gif = chosen.gif
@@ -728,6 +864,8 @@ class PostComposerController(
         }
         imageError = null
         voiceError = null
+        voiceChat = null
+        cropping = null
         text = TextFieldValue("")
         gif = null
         song = null
@@ -745,6 +883,7 @@ class PostComposerController(
      */
     fun takeOutgoing(): OutgoingPost? {
         if (!canPublish) return null
+        voiceChatInput()?.let { return takeVoiceChat(it) }
         val pollInput = poll?.let { PostComposer.pollInput(it) }
         val voiceDraft = readyVoice
         val ids = imageIds
@@ -779,6 +918,24 @@ class PostComposerController(
         return outgoing
     }
 
+    private fun takeVoiceChat(input: PostInput): OutgoingPost {
+        val started = PostVoiceChat(
+            audience = input.voiceChat?.audience.orEmpty(),
+            hostId = "",
+            participantCount = 0,
+            startedAt = Instant.fromEpochMilliseconds(System.currentTimeMillis()).toString(),
+        )
+        val outgoing = OutgoingPost(
+            input = input,
+            attachments = PostAttachments(voiceChat = started),
+            restore = Restorable(text.text, null, null, null, emptyList(), null, null, draftId, voiceChat),
+            draftId = draftId,
+        )
+        draftId?.let { id -> drafts.removeAll { it.id == id } }
+        reset(discardUploads = false)
+        return outgoing
+    }
+
     /** Puts a post that failed to send back, unless something new was started meanwhile. */
     fun restore(outgoing: OutgoingPost): Boolean {
         if (hasContent) return false
@@ -787,6 +944,7 @@ class PostComposerController(
         gif = saved.gif
         song = saved.song
         poll = saved.poll
+        voiceChat = saved.voiceChat
         images.clear()
         images += saved.imageIds.map { ComposerImage.Ready(UUID.randomUUID().toString(), it, serverImage(it)) }
         voice = saved.voice?.let { ComposerVoice.Ready(it, saved.voiceLocal) } ?: ComposerVoice.Idle

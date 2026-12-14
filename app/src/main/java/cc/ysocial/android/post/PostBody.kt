@@ -26,16 +26,23 @@ internal fun PostBody(post: Post, textStyle: TextStyle, modifier: Modifier = Mod
     val attachments = post.attachments
     Column(modifier) {
         if (post.text.isNotEmpty()) {
+            val translations = LocalPostTranslations.current
+            val translation = translations?.state(post)
+            val translated = (translation as? TranslationState.Done)?.takeIf { it.shown }?.translation?.text
             PostTextView(
                 postId = post.id,
-                content = post.text,
+                content = translated ?: post.text,
                 mentions = post.mentions,
                 topics = post.topics,
                 style = textStyle,
                 version = post.editedAt,
                 jumbo = !attachments.hasMedia,
-                loadDetails = !post.pending,
+                // The server's link previews are for the original text.
+                loadDetails = !post.pending && translated == null,
             )
+            if (translation != null) {
+                TranslationLine(translation, onShowOriginal = { translations.toggle(post) }, modifier = Modifier.padding(top = 4.dp))
+            }
         }
         val gap = Modifier.padding(top = 8.dp)
         val wideGap = Modifier.padding(top = 12.dp)
@@ -45,6 +52,10 @@ internal fun PostBody(post: Post, textStyle: TextStyle, modifier: Modifier = Mod
         if (attachments.images.isNotEmpty()) PostImages(attachments.images, gap)
         attachments.quote?.let { QuotedPostCard(it, gap) }
         attachments.voiceChat?.let { VoiceChatCard(it, wideGap) }
-        attachments.poll?.let { PollCard(it, wideGap) }
+        attachments.poll?.let { loaded ->
+            val interactions = LocalPostInteractions.current
+            val vote = interactions?.takeUnless { post.pending }?.let { { option: Int -> it.vote(post, option) } }
+            PollCard(interactions?.poll(post) ?: loaded, wideGap, onVote = vote)
+        }
     }
 }

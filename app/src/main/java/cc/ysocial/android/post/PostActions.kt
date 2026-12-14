@@ -2,6 +2,7 @@ package cc.ysocial.android.post
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -28,6 +29,9 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import cc.ysocial.android.R
 import cc.ysocial.android.share.LocalShare
@@ -70,7 +74,7 @@ internal fun PostActions(post: Post, modifier: Modifier = Modifier) {
         onReply = { replyHandler?.invoke(post) },
         onRepost = { interactions.toggleRepost(post) },
         onQuote = quoteHandler?.let { quote -> { quote(post) } },
-        onShare = share?.let { open -> { open(ShareTarget.post(post.id)) } },
+        onShare = share?.let { open -> { open(ShareTarget.post(post)) } },
         modifier = modifier,
     )
 }
@@ -101,7 +105,7 @@ private fun PostActionRow(
     onReply: () -> Unit,
     onRepost: () -> Unit,
     modifier: Modifier = Modifier,
-    /** With this, the repost button opens a menu: repost (or undo it) and quote. */
+    /** With this, the repost button opens a menu: repost (or undo it) and quote. Holding it skips the menu and reposts. */
     onQuote: (() -> Unit)? = null,
     /** With this, a share button opens the share sheet. */
     onShare: (() -> Unit)? = null,
@@ -147,6 +151,8 @@ private fun PostActionRow(
                     active = reposted,
                     activeColor = RepostGreen,
                     onClick = { menu = true },
+                    onLongClickLabel = stringResource(if (reposted) R.string.undo_repost else R.string.repost),
+                    onLongClick = onRepost,
                 )
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(
@@ -196,6 +202,8 @@ private fun PostAction(
     active: Boolean? = null,
     activeColor: Color = Color.Unspecified,
     onClick: () -> Unit = {},
+    onLongClickLabel: String? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val color by animateColorAsState(
         targetValue = if (active == true) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -203,6 +211,17 @@ private fun PostAction(
     )
     val interaction = if (active == null) {
         Modifier.clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+    } else if (onLongClick != null) {
+        // Vibrates on the long press by itself.
+        Modifier
+            .semantics { toggleableState = ToggleableState(active) }
+            .combinedClickable(
+                role = Role.Button,
+                onClickLabel = label,
+                onLongClickLabel = onLongClickLabel,
+                onLongClick = onLongClick,
+                onClick = onClick,
+            )
     } else {
         Modifier.toggleable(value = active, role = Role.Button, onValueChange = { onClick() })
     }

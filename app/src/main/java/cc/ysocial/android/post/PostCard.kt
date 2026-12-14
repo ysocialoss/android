@@ -160,3 +160,6 @@ val LocalOpenPost = staticCompositionLocalOf<((String) -> Unit)?> { null }
 
 /** Opens someone's profile by handle. Provided by the app; previews leave it null. */
 val LocalOpenProfile = staticCompositionLocalOf<((String) -> Unit)?> { null }
+
+/** Opens the page of a topic (lowercase, without `#`). Provided by the app; previews leave it null. */
+val LocalOpenTopic = staticCompositionLocalOf<((String) -> Unit)?> { null }

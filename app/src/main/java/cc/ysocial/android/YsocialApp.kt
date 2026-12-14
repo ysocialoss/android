@@ -19,6 +19,7 @@ import cc.ysocial.android.post.PostAudioPlayer
 import cc.ysocial.android.post.PostAuthor
 import cc.ysocial.android.post.PostInteractions
 import cc.ysocial.android.post.PostMedia
+import cc.ysocial.android.post.PostTranslations
 import cc.ysocial.android.post.menu.PostMenuController
 import cc.ysocial.android.realtime.RealtimeController
 import cc.ysocial.shared.api.AuthApi
@@ -32,6 +33,7 @@ import cc.ysocial.shared.api.GifsApi
 import cc.ysocial.shared.api.ProfilesApi
 import cc.ysocial.shared.api.ReportsApi
 import cc.ysocial.shared.api.SongsApi
+import cc.ysocial.shared.api.SuggestionsApi
 import cc.ysocial.shared.network.HttpClientFactory
 import cc.ysocial.shared.network.SessionAuth
 import cc.ysocial.android.post.composer.ComposerApis
@@ -79,6 +81,9 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
     lateinit var posts: PostsApi
         private set
 
+    lateinit var feed: FeedApi
+        private set
+
     /** When to show "What's new" after an update. */
     lateinit var changelog: ChangelogController
         private set
@@ -93,6 +98,14 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
 
     /** Who the viewer follows and blocks. */
     lateinit var relations: RelationsController
+        private set
+
+    /** Posts translated to the phone's language. */
+    lateinit var translations: PostTranslations
+        private set
+
+    /** Finds people by name, and topics. */
+    lateinit var suggestions: SuggestionsApi
         private set
 
     /** Media and link previews for post attachments, and the player for their audio. */
@@ -115,12 +128,13 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
         )
         val scope = MainScope()
         posts = PostsApi(httpClient)
+        feed = FeedApi(httpClient)
         profiles = ProfilesApi(httpClient)
         // Its own client: the changelog is on GitHub, so the session token must not go along.
         val changelogApi = BuildChangelogApi(HttpClientFactory.create(BuildConfig.CHANGELOG_URL), BuildConfig.CHANGELOG_URL)
         changelog = ChangelogController.create(this, changelogApi, BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME, scope)
         postMedia = PostMedia(BuildConfig.API_URL, httpClient, posts, SongsApi(httpClient), profiles, PostAudioPlayer(this, scope))
-        homeFeed = HomeFeedController(FeedApi(httpClient), posts, scope)
+        homeFeed = HomeFeedController(feed, posts, scope)
         session = SessionController(
             baseUrl = BuildConfig.API_URL,
             authApi = AuthApi(httpClient, tokenStore),
@@ -143,6 +157,12 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
             apis = ComposerApis(BuildConfig.API_URL, httpClient, tokenStore::get),
             scope = scope,
             canPost = { postInteractions.canReply },
+        )
+        suggestions = SuggestionsApi(httpClient)
+        translations = PostTranslations(
+            api = posts,
+            scope = scope,
+            available = { (session.state as? AuthState.Active)?.session?.translation == true && postInteractions.canReply },
         )
         relations = RelationsController(profiles, BlocksApi(httpClient), postInteractions, scope)
         postMenu = PostMenuController(posts, ReportsApi(httpClient), postInteractions, relations, scope, newComposer = composers::edit)

@@ -47,6 +47,7 @@ import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
@@ -213,6 +214,7 @@ private fun InlineText(inlines: List<PostInline>, path: String, context: TextCon
     val scheme = MaterialTheme.colorScheme
     val media = LocalPostMedia.current
     val openProfile = LocalOpenProfile.current
+    val openTopic = LocalOpenTopic.current
     val inlineContent = HashMap<String, InlineTextContent>()
     val iconSize = (style.fontSize.value * 0.86f).sp
     var spoilers = 0
@@ -251,7 +253,17 @@ private fun InlineText(inlines: List<PostInline>, path: String, context: TextCon
                         withStyle(style) { append(inline.text) }
                     }
                 }
-                is PostInline.Topic -> withStyle(SpanStyle(color = colors.topic)) { append(inline.text) }
+                is PostInline.Topic -> {
+                    val style = SpanStyle(color = colors.topic)
+                    if (openTopic != null) {
+                        // With its own style, so it isn't underlined like a plain link.
+                        withLink(LinkAnnotation.Clickable("topic:${inline.topic}", TextLinkStyles(style)) { openTopic(inline.topic) }) {
+                            append(inline.text)
+                        }
+                    } else {
+                        withStyle(style) { append(inline.text) }
+                    }
+                }
                 is PostInline.Spoiler -> {
                     val index = "$path:${spoilers++}"
                     if (index in context.revealed) {

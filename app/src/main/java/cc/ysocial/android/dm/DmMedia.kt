@@ -12,6 +12,7 @@ import android.os.Build
 import android.provider.OpenableColumns
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.ByteBuffer
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -66,23 +67,27 @@ object DmMedia {
     }
 
     @Suppress("DEPRECATION")
+    fun encodeWebp(bitmap: Bitmap, quality: Int): ByteArray? {
+        val out = ByteArrayOutputStream()
+        val format = if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
+        return if (bitmap.compress(format, quality, out)) out.toByteArray() else null
+    }
+
     private fun reencode(bytes: ByteArray, name: String): PreparedFile? {
         val bitmap = decode(bytes) ?: return null
         try {
-            val out = ByteArrayOutputStream()
-            val format = if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
-            if (!bitmap.compress(format, QUALITY, out)) return null
+            val webp = encodeWebp(bitmap, QUALITY) ?: return null
             val base = name.substringBeforeLast('.').ifBlank { "photo" }
-            return PreparedFile(out.toByteArray(), "$base.webp", "image/webp", bitmap.width, bitmap.height)
+            return PreparedFile(webp, "$base.webp", "image/webp", bitmap.width, bitmap.height)
         } finally {
             bitmap.recycle()
         }
     }
 
     /** Decodes at most [MAX_EDGE] on the longest side, upright (Android 9+ applies EXIF rotation). */
-    private fun decode(bytes: ByteArray): Bitmap? = try {
+    fun decode(bytes: ByteArray): Bitmap? = try {
         if (Build.VERSION.SDK_INT >= 28) {
-            ImageDecoder.decodeBitmap(ImageDecoder.createSource(bytes)) { decoder, info, _ ->
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
                 val longest = max(info.size.width, info.size.height)
                 if (longest > MAX_EDGE) {
                     val scale = MAX_EDGE.toFloat() / longest

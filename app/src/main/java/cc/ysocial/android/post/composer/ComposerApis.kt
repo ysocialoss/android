@@ -7,6 +7,7 @@ import cc.ysocial.shared.api.GifsApi
 import cc.ysocial.shared.api.PostImagesApi
 import cc.ysocial.shared.api.SongsApi
 import cc.ysocial.shared.api.SuggestionsApi
+import cc.ysocial.shared.api.VoiceChatsApi
 import cc.ysocial.shared.api.VoicesApi
 import cc.ysocial.shared.network.ApiError
 import io.ktor.client.HttpClient
@@ -20,6 +21,7 @@ class ComposerApis(
     val songs: SongsApi,
     val gifs: GifsApi,
     val suggestions: SuggestionsApi,
+    val voiceChats: VoiceChatsApi,
     /** The session token, for media only the signed-in uploader may load (unposted images). */
     val sessionToken: () -> String? = { null },
 ) {
@@ -31,6 +33,7 @@ class ComposerApis(
         songs = SongsApi(client),
         gifs = GifsApi(client),
         suggestions = SuggestionsApi(client),
+        voiceChats = VoiceChatsApi(client),
         sessionToken = sessionToken,
     )
 }
@@ -69,6 +72,9 @@ fun composerMessage(failure: Throwable): ComposerMessage {
         error.code == "invalid_draft_attachment" -> R.string.composer_error_draft_image_expired
         error.code == "draft_not_found" -> R.string.composer_error_draft_gone
         error.code == "upload_rejected" -> R.string.composer_error_upload_rejected
+        error.code == "voice_chats_unavailable" -> R.string.voice_chat_error_unavailable
+        error.code == "voice_chat_already_live" -> R.string.voice_chat_error_live
+        error.code == "invalid_voice_chat_invitees" -> R.string.voice_chat_error_invitees
         error.code == "invalid_gif_selection" -> R.string.composer_error_gif_expired
         error.code == "gif_search_limit" -> R.string.composer_error_gif_limit
         error.code == "song_search_limit" -> R.string.composer_error_song_limit

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,9 +22,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -53,7 +49,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.times
 import cc.ysocial.android.R
 import cc.ysocial.android.post.menu.LocalPostMenu
 import cc.ysocial.android.post.menu.PostMenuButton
@@ -105,13 +100,10 @@ private fun LoadedThread.without(deleted: Set<String>, blocked: Set<String>): Lo
     )
 }
 
-/** Deeper replies than this get a "continue" link instead of more indentation. */
-private const val MAX_DEPTH = 5
-
 /**
  * One post with its conversation, like the web post page: earlier posts in the thread joined by
  * the thread line, the post itself larger with its full date, then every reply nested under the
- * one it answers. Tapping a post opens its own view (on top of this one).
+ * one it answers ([ThreadList]). Tapping a post opens its own view (on top of this one).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -181,7 +173,13 @@ fun PostScreen(
                 IconButton(onClick = onBack) {
                     Icon(painterResource(LucideR.drawable.lucide_ic_arrow_left), stringResource(R.string.back))
                 }
-                Text(stringResource(R.string.post_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    stringResource(R.string.post_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                thread?.let { PostActivityButton(it.post, api, Modifier.padding(end = 4.dp)) }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
             val loaded = thread
@@ -211,7 +209,14 @@ fun PostScreen(
                     },
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 ) {
-                    ThreadList(shown, scrollTo = scrollTo, onScrolled = { scrollTo = null })
+                    ThreadList(
+                        ancestors = shown.ancestors,
+                        post = shown.post,
+                        replies = remember(shown) { shown.replies.map { it.first } },
+                        truncated = shown.truncated,
+                        scrollTo = scrollTo,
+                        onScrolled = { scrollTo = null },
+                    )
                 }
                     }
                     ReplyBar(
@@ -254,95 +259,9 @@ fun PostScreen(
     }
 }
 
-@Composable
-private fun ThreadList(thread: LoadedThread, scrollTo: String?, onScrolled: () -> Unit) {
-    val listState = rememberLazyListState()
-    // Start at the post, not the top of the chain above it.
-    LaunchedEffect(thread.post.id) { listState.scrollToItem(thread.ancestors.size) }
-    val visibleReplies = thread.replies.filter { it.second <= MAX_DEPTH }
-    // After sending, show the new reply once the reloaded thread has it.
-    LaunchedEffect(scrollTo, thread) {
-        val index = visibleReplies.indexOfFirst { it.first.id == scrollTo }
-        if (scrollTo == null || index < 0) return@LaunchedEffect
-        // Ancestors, the post, and the "no replies" row come first.
-        listState.animateScrollToItem(thread.ancestors.size + 1 + index)
-        onScrolled()
-    }
-    val openPost = LocalOpenPost.current
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 16.dp),
-    ) {
-        items(thread.ancestors, key = { "up:" + it.id }) { post ->
-            PostCard(post = post, connectFromPrev = post !== thread.ancestors.first(), connectToNext = true, showReplyContext = false)
-        }
-        item(key = "post:" + thread.post.id) {
-            FocusedPost(thread.post, connectFromPrev = thread.ancestors.isNotEmpty())
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        }
-        if (thread.replies.isEmpty()) {
-            item(key = "none") {
-                Text(
-                    stringResource(R.string.post_no_replies),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(32.dp),
-                )
-            }
-        }
-        items(visibleReplies, key = { "reply:" + it.first.id }) { (reply, depth) ->
-            val beyond = depth == MAX_DEPTH && thread.replies.any { it.first.parentId == reply.id }
-            Column {
-                if (depth == 1 && reply !== thread.replies.first().first) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                }
-                Box(modifier = Modifier.padding(start = (depth - 1) * 20.dp).nestingGuides(depth)) {
-                    PostCard(post = reply, showReplyContext = false)
-                }
-                if (beyond && openPost != null) {
-                    Text(
-                        stringResource(R.string.post_continue_thread),
-                        color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier
-                            .padding(start = depth * 20.dp + 16.dp, bottom = 8.dp)
-                            .clickable { openPost(reply.id) },
-                    )
-                }
-            }
-        }
-        if (thread.truncated) {
-            item(key = "truncated") {
-                Text(
-                    stringResource(R.string.post_thread_truncated),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                )
-            }
-        }
-    }
-}
-
-/** Thin lines left of a nested reply, one per level, like an indented thread. */
-@Composable
-private fun Modifier.nestingGuides(depth: Int): Modifier {
-    if (depth <= 1) return this
-    val color = MaterialTheme.colorScheme.outlineVariant
-    return drawBehind {
-        val step = 20.dp.toPx()
-        for (level in 1 until depth) {
-            val x = -step * level + step / 2
-            drawLine(color, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
-        }
-    }
-}
-
 /** The post the view is about: larger text and its full date. */
 @Composable
-private fun FocusedPost(post: Post, connectFromPrev: Boolean) {
+internal fun FocusedPost(post: Post, connectFromPrev: Boolean) {
     // Edited or saved since the thread was loaded.
     @Suppress("NAME_SHADOWING")
     val post = LocalPostMenu.current?.current(post) ?: post
