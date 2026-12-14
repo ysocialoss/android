@@ -20,12 +20,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,6 +66,13 @@ fun MainScreen(
     homeContent: @Composable (compact: Boolean) -> Unit = { compact -> HomeScreen(compact = compact) },
     // The Messages tab. Previews show a placeholder.
     messagesContent: @Composable () -> Unit = { PlaceholderScreen(title = BottomNavTab.Messages.label) },
+    // The Activity tab, given whether it's the one being looked at. Previews show a placeholder.
+    activityContent: @Composable (active: Boolean) -> Unit = { PlaceholderScreen(title = BottomNavTab.Activity.label) },
+    // Called when the viewer goes from the Activity tab to another one.
+    onActivityLeft: () -> Unit = {},
+    // Unread messages and notifications, shown on their tabs.
+    unreadMessages: Int = 0,
+    unreadActivity: Int = 0,
     // The Profile tab: the account's profile, or sign-in when signed out. Previews show the sample.
     profileContent: @Composable (onSettingsClick: () -> Unit) -> Unit = { onSettingsClick ->
         ProfileScreen(onSettingsClick = onSettingsClick)
@@ -78,6 +87,11 @@ fun MainScreen(
     // The screens are the haze source; the nav's glass and the bottom blur sample them.
     val hazeState = rememberHazeState()
     LaunchedEffect(pagerState.currentPage) { navScroll.reset() }
+    val onActivityTab = tabs[pagerState.settledPage] == BottomNavTab.Activity
+    val activityLeft by rememberUpdatedState(onActivityLeft)
+    DisposableEffect(onActivityTab) {
+        onDispose { if (onActivityTab) activityLeft() }
+    }
     LaunchedEffect(showHome) {
         if (showHome != 0) {
             settingsOpen = false
@@ -115,7 +129,7 @@ fun MainScreen(
                             when (tabs[page]) {
                                 BottomNavTab.Home -> homeContent(navScroll.compact)
                                 BottomNavTab.Messages -> messagesContent()
-                                BottomNavTab.Activity -> PlaceholderScreen(title = BottomNavTab.Activity.label)
+                                BottomNavTab.Activity -> activityContent(pagerState.settledPage == page && !settingsOpen)
                                 BottomNavTab.Profile -> profileContent { settingsOpen = true }
                             }
                         }
@@ -136,6 +150,13 @@ fun MainScreen(
                 onNewPostClick = onNewPostClick,
                 hazeState = hazeState,
                 modifier = Modifier.align(Alignment.BottomCenter),
+                badges = { tab ->
+                    when (tab) {
+                        BottomNavTab.Messages -> unreadMessages
+                        BottomNavTab.Activity -> unreadActivity
+                        else -> 0
+                    }
+                },
                 // Signed out, the tab keeps its plain icon.
                 profile = account?.let { NavProfile(displayName = it.displayName, handle = it.handle, avatarUrl = it.avatarUrl) },
             )

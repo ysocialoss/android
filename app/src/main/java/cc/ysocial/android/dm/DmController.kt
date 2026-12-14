@@ -1,6 +1,7 @@
 package cc.ysocial.android.dm
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -87,6 +88,11 @@ class DmController(
     /** [conversations] has been loaded (or failed) at least once; until then it's unknown, not empty. */
     var conversationsLoaded by mutableStateOf(false)
         private set
+
+    /** Unread messages in all chats, for the tab's badge. Known even before this phone's keys are set up. */
+    var unreadCount by mutableIntStateOf(0)
+        private set
+    private var unreadJob: Job? = null
     var busy by mutableStateOf(false)
         private set
     var actionError by mutableStateOf<String?>(null)
@@ -123,9 +129,28 @@ class DmController(
         backfillJob?.cancel()
         backfillKey = null
         typing.clear()
+        unreadJob?.cancel()
+        unreadCount = 0
         session = userId?.let { DmSession(api, trust, it) }
         state = if (userId == null) DmState.Off else DmState.Loading
-        if (userId != null) refresh()
+        if (userId != null) {
+            refresh()
+            refreshUnread()
+        }
+    }
+
+    /** Counts the unread messages again; several calls in a row count once. */
+    fun refreshUnread() {
+        if (session == null) return
+        unreadJob?.cancel()
+        unreadJob = scope.launch {
+            delay(UNREAD_DEBOUNCE_MS)
+            try {
+                unreadCount = api.unread().unread
+            } catch (_: ApiError) {
+                // The next event or check updates it.
+            }
+        }
     }
 
     /** Reads this device's state again and, once ready, the conversations. */
@@ -358,6 +383,7 @@ class DmController(
     }
 
     fun onSocketEvent(event: DmEvent) {
+        if (event == DmEvent.Ready || (event is DmEvent.Event && event.type in UnreadEvents)) refreshUnread()
         when (event) {
             // Reconnected: events may have been missed.
             DmEvent.Ready -> if (ready != null) {
@@ -418,6 +444,10 @@ class DmController(
 
     private companion object {
         const val TYPING_VISIBLE_MS = 5_000L
+        const val UNREAD_DEBOUNCE_MS = 120L
+
+        // Messages came in or were read, or the viewer changed which notifications they get.
+        val UnreadEvents = setOf("conversation", "notifications")
     }
 }
 

@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import cc.ysocial.android.BuildConfig
+import cc.ysocial.android.activity.NotificationsController
 import cc.ysocial.android.auth.SessionController
 import cc.ysocial.android.dm.DmController
 import cc.ysocial.android.home.HomeFeedController
@@ -15,6 +16,7 @@ import cc.ysocial.shared.api.LiveFeed
 import cc.ysocial.shared.network.ApiError
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -24,6 +26,8 @@ import kotlinx.coroutines.launch
  *   refreshes changed ones, and reads the session again when the account changes.
  * - The DM socket (`/api/dms/live`, WebSocket) for approved accounts: conversation, device and
  *   typing events go to [DmController]; [typing] sends this viewer's.
+ * - New notifications aren't announced by either, so they're checked every [CHECK_MS], together
+ *   with the unread message count in case an event was missed.
  *
  * Both reconnect on their own. The viewer decides what they may receive, so they are reopened
  * when the account changes ([viewerChanged]).
@@ -33,6 +37,7 @@ class RealtimeController(
     private val dmSocket: DmSocket,
     private val homeFeed: HomeFeedController,
     private val dm: DmController,
+    private val notifications: NotificationsController,
     private val session: SessionController,
     private val scope: CoroutineScope,
 ) {
@@ -45,6 +50,7 @@ class RealtimeController(
     private var dmAllowed = false
     private var feedJob: Job? = null
     private var dmJob: Job? = null
+    private var checkJob: Job? = null
 
     /** The app came to the foreground: connect, and catch up on what was missed meanwhile. */
     fun start() {
@@ -52,11 +58,20 @@ class RealtimeController(
         started = true
         homeFeed.mergeHead()
         connect()
+        checkJob = scope.launch {
+            while (true) {
+                notifications.refresh()
+                dm.refreshUnread()
+                delay(CHECK_MS)
+            }
+        }
     }
 
     /** The app went to the background: close both connections. */
     fun stop() {
         started = false
+        checkJob?.cancel()
+        checkJob = null
         disconnect()
     }
 
@@ -98,6 +113,8 @@ class RealtimeController(
                             is DmEvent.Event -> Unit
                         }
                         dm.onSocketEvent(event)
+                        // Which notifications the viewer gets, or whether they show content, changed elsewhere.
+                        if (event is DmEvent.Event && (event.type == "notifications" || event.type == "previews")) notifications.refresh()
                         if (BuildConfig.DEBUG) Log.d(TAG, "DM socket: $event", (event as? DmEvent.Disconnected)?.cause)
                     }
                 } catch (refused: ApiError) {
@@ -123,5 +140,6 @@ class RealtimeController(
 
     private companion object {
         const val TAG = "Realtime"
+        const val CHECK_MS = 30_000L
     }
 }

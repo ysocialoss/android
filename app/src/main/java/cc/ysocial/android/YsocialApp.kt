@@ -2,6 +2,7 @@ package cc.ysocial.android
 
 import android.app.Application
 import android.os.Build
+import cc.ysocial.android.activity.NotificationsController
 import cc.ysocial.android.dm.DmController
 import cc.ysocial.android.dm.KeystoreDmStore
 import cc.ysocial.android.relations.RelationsController
@@ -27,6 +28,7 @@ import cc.ysocial.shared.api.BuildChangelogApi
 import cc.ysocial.android.changelog.ChangelogController
 import cc.ysocial.shared.api.DmSocket
 import cc.ysocial.shared.api.LiveFeed
+import cc.ysocial.shared.api.NotificationsApi
 import cc.ysocial.shared.api.PostsApi
 import cc.ysocial.shared.api.FeedApi
 import cc.ysocial.shared.api.GifsApi
@@ -76,6 +78,10 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
         private set
 
     lateinit var dm: DmController
+        private set
+
+    /** What others did with the viewer's posts, for the Activity tab and its badge. */
+    lateinit var notifications: NotificationsController
         private set
 
     lateinit var posts: PostsApi
@@ -175,11 +181,13 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
             deviceLabel = deviceLabel(),
             deviceKind = if (resources.configuration.smallestScreenWidthDp >= 600) "tablet" else "phone",
         )
+        notifications = NotificationsController(NotificationsApi(httpClient), scope)
         realtime = RealtimeController(
             liveFeed = LiveFeed(httpClient),
             dmSocket = DmSocket(httpClient, BuildConfig.API_URL),
             homeFeed = homeFeed,
             dm = dm,
+            notifications = notifications,
             session = session,
             scope = scope,
         )

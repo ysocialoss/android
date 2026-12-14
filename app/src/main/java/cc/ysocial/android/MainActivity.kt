@@ -52,6 +52,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.toMutableStateList
 import cc.ysocial.android.realtime.RealtimeController
 import cc.ysocial.android.dm.DmController
+import cc.ysocial.android.activity.ActivityScreen
+import cc.ysocial.android.activity.NotificationsController
 import cc.ysocial.android.dm.DmSettingsScreen
 import cc.ysocial.android.dm.MessagesAccess
 import cc.ysocial.android.dm.MessagesScreen
@@ -124,6 +126,7 @@ class MainActivity : ComponentActivity() {
                             interactions = app.postInteractions,
                             realtime = app.realtime,
                             dm = app.dm,
+                            notifications = app.notifications,
                             posts = app.posts,
                             feed = app.feed,
                             composers = app.composers,
@@ -165,6 +168,7 @@ private fun AuthGate(
     interactions: PostInteractions,
     realtime: RealtimeController,
     dm: DmController,
+    notifications: NotificationsController,
     posts: PostsApi,
     feed: FeedApi,
     composers: PostComposers,
@@ -199,6 +203,11 @@ private fun AuthGate(
     }
     val dmUserId = if (dmAllowed) active?.user?.id else null
     LaunchedEffect(dmUserId, viewerKnown) { if (viewerKnown) dm.viewerChanged(dmUserId) }
+    // On the waitlist the list can be read (it's empty), but nothing marked as read.
+    val notificationsUserId = if (active != null && active.ban == null) active.user.id else null
+    LaunchedEffect(notificationsUserId, dmAllowed, viewerKnown) {
+        if (viewerKnown) notifications.viewerChanged(notificationsUserId, canWrite = dmAllowed)
+    }
     val messagesAccess = when {
         active == null -> MessagesAccess.SignedOut
         !dmAllowed -> MessagesAccess.Waitlisted
@@ -288,6 +297,20 @@ private fun AuthGate(
                 messagesContent = {
                     MessagesScreen(controller = dm, access = messagesAccess, onSignIn = { session.signIn(context) })
                 },
+                activityContent = { onTab ->
+                    ActivityScreen(
+                        controller = notifications,
+                        signedIn = notificationsUserId != null,
+                        // Not while something covers the tabs: what's under it isn't being read.
+                        active = onTab && postStack.isEmpty() && dm.openConversationId == null && !dm.settingsOpen &&
+                            !savedOpen && !changelogOpen && !newPostOpen && composers.quote == null,
+                        canMarkRead = dmAllowed,
+                        onSignIn = { session.signIn(context) },
+                    )
+                },
+                onActivityLeft = notifications::onTabLeft,
+                unreadMessages = dm.unreadCount,
+                unreadActivity = notifications.unreadCount,
                 onSignOut = if (active != null) session::signOut else null,
                 profileContent = { openSettings ->
                     if (account != null) {

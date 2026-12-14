@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,13 +48,16 @@ import cc.ysocial.android.BuildConfig
 import cc.ysocial.shared.network.MediaUrl
 import coil3.compose.AsyncImage
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.max
 import cc.ysocial.android.R
 import com.composables.icons.lucide.R as LucideR
@@ -96,6 +101,8 @@ private val Highlight = Color.White.copy(alpha = 0.2f) // indicator bg-white/20
 private val IconActive = Color.White
 private val IconInactive = Color.White.copy(alpha = 0.75f) // text-white/75
 private val AvatarFallback = Color.White.copy(alpha = 0.15f) // bg-white/15
+private val BadgeRing = Color(0xFF09090B) // ring-zinc-950
+private val BadgeSize = 18.dp // h-[1.125rem]
 private val NavEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
 /** How much bottom padding scrolling content needs so its end isn't hidden under the bar. */
@@ -163,6 +170,8 @@ fun FloatingNavigation(
     modifier: Modifier = Modifier,
     /** The signed-in user; null when signed out, which shows the plain user icon like the web. */
     profile: NavProfile? = null,
+    /** How much is unread on a tab; 0 shows no badge. */
+    badges: (BottomNavTab) -> Int = { 0 },
 ) {
     val scale by animateFloatAsState(
         targetValue = if (compact) 0.8f else 1f,
@@ -205,6 +214,7 @@ fun FloatingNavigation(
                         active = index == selected,
                         onClick = { onSelect(index) },
                         profile = if (tab == BottomNavTab.Profile) profile else null,
+                        badge = badges(tab),
                     )
                 }
             }
@@ -215,7 +225,7 @@ fun FloatingNavigation(
 }
 
 @Composable
-private fun NavItem(tab: BottomNavTab, active: Boolean, onClick: () -> Unit, profile: NavProfile? = null) {
+private fun NavItem(tab: BottomNavTab, active: Boolean, onClick: () -> Unit, profile: NavProfile? = null, badge: Int = 0) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     // group-active:scale-90, duration-300 ease-out
@@ -229,10 +239,11 @@ private fun NavItem(tab: BottomNavTab, active: Boolean, onClick: () -> Unit, pro
         animationSpec = tween(durationMillis = 300),
         label = "NavItemTint",
     )
+    val label = if (badge > 0) pluralStringResource(R.plurals.tab_unread, badge, tab.label, badge) else tab.label
     Box(
         modifier = Modifier
+            // Not clipped to the circle, which would cut the badge.
             .size(ItemSize)
-            .clip(CircleShape)
             .selectable(
                 selected = active,
                 interactionSource = interaction,
@@ -249,16 +260,42 @@ private fun NavItem(tab: BottomNavTab, active: Boolean, onClick: () -> Unit, pro
             },
         ) {
             if (profile != null) {
-                NavAvatar(profile = profile, label = tab.label)
+                NavAvatar(profile = profile, label = label)
             } else {
                 Icon(
                     painter = painterResource(tab.icon),
-                    contentDescription = tab.label,
+                    contentDescription = label,
                     tint = tint,
                     modifier = Modifier.size(IconSize),
                 )
             }
+            if (badge > 0) UnreadBadge(badge, Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-8).dp))
         }
+    }
+}
+
+/** The web's count on a tab: the primary colour with a dark ring, over the icon's top right corner. */
+@Composable
+private fun UnreadBadge(count: Int, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .background(BadgeRing, CircleShape)
+            .padding(2.dp)
+            .background(MaterialTheme.colorScheme.primary, CircleShape)
+            .defaultMinSize(minWidth = BadgeSize, minHeight = BadgeSize)
+            .padding(horizontal = 4.dp)
+            // The tab's description says it.
+            .clearAndSetSemantics {},
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = if (count > 99) "99+" else count.toString(),
+            color = MaterialTheme.colorScheme.onPrimary,
+            fontSize = 10.sp,
+            lineHeight = 10.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
     }
 }
 

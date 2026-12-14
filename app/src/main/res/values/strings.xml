@@ -733,4 +733,31 @@
         <item quantity="one">%1$d person</item>
         <item quantity="other">%1$d people</item>
     </plurals>
+    <!-- Activity tab -->
+    <string name="activity_title">Activity</string>
+    <string name="activity_mark_all_read">Mark all read</string>
+    <string name="activity_signed_out">Sign in to see who liked, replied to and followed you.</string>
+    <string name="activity_priority">Priority</string>
+    <string name="activity_today">Today</string>
+    <string name="activity_older">Older</string>
+    <string name="activity_unread">Unread</string>
+    <string name="activity_view_profile">View @%1$s\'s profile</string>
+    <string name="activity_empty">No notifications yet</string>
+    <string name="activity_empty_hint">When someone interacts with you, you\'ll see it here.</string>
+    <string name="activity_liked_post">liked your post</string>
+    <string name="activity_liked_reply">liked your reply</string>
+    <string name="activity_reposted_post">reposted your post</string>
+    <string name="activity_reposted_reply">reposted your reply</string>
+    <string name="activity_friends_reposted_post">reposted your post to friends</string>
+    <string name="activity_friends_reposted_reply">reposted your reply to friends</string>
+    <string name="activity_quoted">quoted your post</string>
+    <string name="activity_replied">replied to your post</string>
+    <string name="activity_mentioned">mentioned you in a post</string>
+    <string name="activity_followed">followed you</string>
+    <string name="activity_friend">is now your friend</string>
+    <string name="activity_voice_chat">invited you to a voice chat</string>
+    <plurals name="tab_unread">
+        <item quantity="one">%1$s, %2$d unread</item>
+        <item quantity="other">%1$s, %2$d unread</item>
+    </plurals>
 </resources>

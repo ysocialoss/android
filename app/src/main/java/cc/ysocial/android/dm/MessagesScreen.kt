@@ -388,7 +388,7 @@ private fun NewMessageDialog(busy: Boolean, error: String?, onStart: (List<Strin
 
 /** A centered message with an icon, optional title, a code to compare, and actions. */
 @Composable
-private fun Notice(
+internal fun Notice(
     icon: Int,
     body: String,
     title: String? = null,
