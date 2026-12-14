@@ -10,8 +10,25 @@ enum class VoiceChatStatus {
     val active: Boolean get() = this == Connecting || this == Live || this == Reconnecting
 }
 
-/** A voice chat post to join. */
-data class VoiceChatTarget(val postId: String, val title: String, val hostId: String)
+/**
+ * A voice chat to join: the one of a post, started by [hostId], or a call in a chat
+ * ([conversationId]), which has no host. With [start] the call is started if there's none.
+ */
+data class VoiceChatTarget(
+    val postId: String,
+    val title: String,
+    val hostId: String,
+    val conversationId: String? = null,
+    val start: Boolean = false,
+) {
+    val isCall: Boolean get() = conversationId != null
+
+    fun sameAs(other: VoiceChatTarget) = postId == other.postId && conversationId == other.conversationId
+
+    companion object {
+        fun call(conversationId: String, title: String, start: Boolean) = VoiceChatTarget("", title, "", conversationId, start)
+    }
+}
 
 /** Someone in the chat. [volume] (0 to 4, 1 is normal) and [mutedForMe] are only this phone's. */
 data class VoiceChatPerson(

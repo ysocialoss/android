@@ -75,6 +75,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import cc.ysocial.android.post.LocalOpenProfile
 import cc.ysocial.android.post.menu.MenuRow
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.pluralStringResource
 
 /** Why the Messages tab can't show conversations, if it can't. */
 enum class MessagesAccess { SignedOut, Waitlisted, Allowed }
@@ -433,7 +434,9 @@ private fun ConversationRow(
     onHold: () -> Unit,
 ) {
     val title = conversationTitle(conversation, selfId)
+    val inCall = LocalCalls.current?.of(conversation.id)?.participants?.size ?: 0
     val subtitle = when {
+        inCall > 0 -> pluralStringResource(R.plurals.call_people, inCall, inCall)
         typing -> stringResource(R.string.typing)
         conversation.isBlockedBy(selfId) -> stringResource(R.string.dm_blocked)
         conversation.isRequestFor(selfId) -> stringResource(if (conversation.isGroup) R.string.dm_group_invite else R.string.message_request)
@@ -464,7 +467,7 @@ private fun ConversationRow(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (typing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (inCall > 0) CallGreen else if (typing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                 )
             }

@@ -230,10 +230,10 @@ private fun VoiceChatBar(session: VoiceChatSession, controller: VoiceChatControl
 private fun statusLine(session: VoiceChatSession): String = when (session.status) {
     VoiceChatStatus.Connecting -> stringResource(R.string.voice_chat_connecting)
     VoiceChatStatus.Reconnecting -> stringResource(R.string.voice_chat_reconnecting)
-    VoiceChatStatus.Ended -> stringResource(R.string.post_voice_chat_ended)
+    VoiceChatStatus.Ended -> stringResource(if (session.target.isCall) R.string.call_ended else R.string.post_voice_chat_ended)
     VoiceChatStatus.Failed -> session.error ?: stringResource(R.string.voice_chat_lost)
     VoiceChatStatus.Live -> listOfNotNull(
-        pluralStringResource(R.plurals.voice_chat_people_in, session.people.size, session.people.size),
+        pluralStringResource(if (session.target.isCall) R.plurals.call_people else R.plurals.voice_chat_people_in, session.people.size, session.people.size),
         when {
             session.deafened -> stringResource(R.string.voice_chat_you_deafened)
             session.hostMuted -> stringResource(R.string.voice_chat_you_host_muted)

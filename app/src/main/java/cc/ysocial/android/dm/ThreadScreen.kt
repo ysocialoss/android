@@ -122,6 +122,10 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.res.pluralStringResource
+import cc.ysocial.android.voicechat.LocalVoiceChat
+import cc.ysocial.android.voicechat.VoiceChatTarget
 
 /** Quick reactions, like the web client's. */
 private val reactionChoices = listOf("👍", "❤️", "😂", "🎉", "😮", "🙏", "👀")
@@ -206,6 +210,7 @@ fun ThreadScreen(
                 ThreadHeader(context, onBack = dm::close, onSearch = thread::openSearch, onInfo = { infoOpen = true })
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            if (context != null) CallBanner(conversationId, threadTitle(context))
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     thread.loading && context == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
@@ -313,6 +318,7 @@ private fun ThreadHeader(context: ConversationContext?, onBack: () -> Unit, onSe
                     )
                 }
             }
+            CallButton(context)
             IconButton(onClick = onSearch) {
                 Icon(painterResource(LucideR.drawable.lucide_ic_search), stringResource(R.string.dm_search), Modifier.size(22.dp))
             }
@@ -320,6 +326,27 @@ private fun ThreadHeader(context: ConversationContext?, onBack: () -> Unit, onSe
                 Icon(painterResource(LucideR.drawable.lucide_ic_info), stringResource(R.string.dm_conversation_info))
             }
         }
+    }
+}
+
+/** Starts a call in the chat, or joins the one that's going on. */
+@Composable
+private fun CallButton(context: ConversationContext) {
+    val voiceChat = LocalVoiceChat.current ?: return
+    val call = LocalCalls.current?.of(context.id)
+    val inCall = voiceChat.conversationId == context.id
+    val possible = if (context.isGroup) context.self.status == "accepted" else context.inviteStatus == InviteStatus.Accepted
+    val title = threadTitle(context)
+    IconButton(
+        onClick = { voiceChat.request(VoiceChatTarget.call(context.id, title, start = call == null)) },
+        enabled = possible && !inCall,
+    ) {
+        Icon(
+            painterResource(LucideR.drawable.lucide_ic_phone),
+            stringResource(if (inCall) R.string.call_in else if (call != null) R.string.call_join_label else R.string.call_start),
+            Modifier.size(22.dp),
+            tint = if (inCall || call != null) CallGreen else LocalContentColor.current.copy(alpha = if (possible) 1f else 0.38f),
+        )
     }
 }
 
@@ -557,7 +584,8 @@ private fun MessageRow(
         return
     }
     if (system != null) {
-        Caption(systemText(system, context), own = false, center = true)
+        if (system.type == SystemEvent.CALL) CallNote(system, systemText(system, context), context.self.id)
+        else Caption(systemText(system, context), own = false, center = true)
         return
     }
     val glow by animateColorAsState(
@@ -721,8 +749,10 @@ private fun isEmojiOnly(text: String): Boolean {
 
 @Composable
 private fun systemText(event: SystemEvent, context: ConversationContext): String {
-    val actor = context.nameOf(event.actorId) ?: stringResource(R.string.someone)
-    val targets = event.targetIds.mapNotNull { context.nameOf(it) }.joinToString(", ")
+    val self = context.self.id
+    val you = stringResource(R.string.dm_you_lowercase)
+    val actor = if (event.actorId == self) stringResource(R.string.you) else context.nameOf(event.actorId) ?: stringResource(R.string.someone)
+    val targets = event.targetIds.mapNotNull { if (it == self) you else context.nameOf(it) }.joinToString(", ")
     return when (event.type) {
         "created" -> stringResource(R.string.system_created, actor)
         "added" -> if (targets.isEmpty()) stringResource(R.string.system_added, actor) else stringResource(R.string.dm_system_added_names, actor, targets)
@@ -732,8 +762,51 @@ private fun systemText(event: SystemEvent, context: ConversationContext): String
         SystemEvent.IDENTITY_CHANGED ->
             if (context.isGroup) stringResource(R.string.dm_system_code_changed, actor)
             else stringResource(R.string.dm_system_code_changed_direct, actor)
+        SystemEvent.CALL -> {
+            val lasted = event.call?.lastedSeconds
+            when {
+                lasted == null -> stringResource(R.string.call_started, actor)
+                event.missedBy(self) -> stringResource(R.string.call_missed, actor, callLength(lasted))
+                else -> stringResource(R.string.call_started_lasted, actor, callLength(lasted))
+            }
+        }
+        "demoted" -> stringResource(R.string.dm_system_demoted, actor, targets)
         "promoted" -> if (targets.isEmpty()) stringResource(R.string.system_role, actor) else stringResource(R.string.dm_system_promoted, actor, targets)
         else -> stringResource(R.string.system_role, actor)
+    }
+}
+
+/** The call is over, and [userId] was never in it. */
+private fun SystemEvent.missedBy(userId: String) =
+    call?.endedAt != null && actorId != userId && userId !in call?.joinedIds.orEmpty()
+
+@Composable
+private fun callLength(seconds: Long): String {
+    val minutes = (seconds / 60).toInt()
+    return when {
+        minutes < 1 -> stringResource(R.string.call_length_seconds)
+        minutes < 60 -> pluralStringResource(R.plurals.call_length_minutes, minutes, minutes)
+        else -> pluralStringResource(R.plurals.call_length_hours, minutes / 60, minutes / 60)
+    }
+}
+
+/** A call in the history. */
+@Composable
+private fun CallNote(event: SystemEvent, text: String, selfId: String) {
+    val missed = event.missedBy(selfId)
+    val color = if (missed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+    Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier
+                .widthIn(max = 320.dp)
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f), RoundedCornerShape(50))
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(painterResource(if (missed) LucideR.drawable.lucide_ic_phone_missed else LucideR.drawable.lucide_ic_phone), null, Modifier.size(14.dp), tint = color)
+            Text(text, style = MaterialTheme.typography.labelSmall, color = color, modifier = Modifier.weight(1f, fill = false))
+        }
     }
 }
 

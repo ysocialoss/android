@@ -122,6 +122,9 @@ import cc.ysocial.android.presence.PresenceController
 import cc.ysocial.android.presence.StatusSheet
 import cc.ysocial.android.navigation.BottomNavTab
 import cc.ysocial.android.navigation.ShowTab
+import cc.ysocial.android.dm.CallsController
+import cc.ysocial.android.dm.IncomingCall
+import cc.ysocial.android.dm.LocalCalls
 
 // Same scrims enableEdgeToEdge() uses by default for 3-button navigation.
 private val LightNavScrim = android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
@@ -179,6 +182,7 @@ class MainActivity : ComponentActivity() {
                             push = app.push,
                             voiceChat = app.voiceChat,
                             presence = app.presence,
+                            calls = app.calls,
                             opening = opening,
                             onOpened = { opening = null },
                         )
@@ -235,6 +239,7 @@ private fun AuthGate(
     push: PushController,
     voiceChat: VoiceChatController,
     presence: PresenceController,
+    calls: CallsController,
     opening: OpenTarget?,
     onOpened: () -> Unit,
 ) {
@@ -397,8 +402,11 @@ private fun AuthGate(
     CompositionLocalProvider(
         LocalNamePaintsDisabled provides (active?.user?.namePaintsDisabled == true),
         LocalPresence provides presence,
+        LocalCalls provides calls,
+        LocalVoiceChat provides voiceChat,
         LocalNamePaintsStill provides (active?.user?.namePaintAnimationsDisabled == true),
     ) {
+    IncomingCall(calls, voiceChat, dm, quiet = presence.doNotDisturb)
     VoiceChatHost(voiceChat, viewerId = active?.user?.id, onOpenProfile = openProfile) {
     Box(modifier = Modifier.fillMaxSize()) {
         CompositionLocalProvider(
@@ -412,7 +420,6 @@ private fun AuthGate(
             LocalPostMenu provides postMenu,
             LocalRelations provides relations,
             LocalPostTranslations provides translations,
-            LocalVoiceChat provides voiceChat,
             LocalFeedTracker provides feedTracker,
         ) {
             MainScreen(
@@ -510,7 +517,6 @@ private fun AuthGate(
             LocalPostMenu provides postMenu,
             LocalRelations provides relations,
             LocalPostTranslations provides translations,
-            LocalVoiceChat provides voiceChat,
             LocalFeedTracker provides feedTracker,
         ) {
             // An open chat covers the tabs; posts and profiles opened from it go on top.

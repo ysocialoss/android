@@ -1187,4 +1187,32 @@
     <string name="dm_info_off">You turned read receipts off, so you can\'t see who has read your messages.</string>
     <string name="dm_attachment_remove">Remove attachment</string>
     <string name="dm_message_actions">Message actions</string>
+    <string name="call_start">Start a call</string>
+    <string name="call_join_label">Join the call</string>
+    <string name="call_in">In the call</string>
+    <string name="call_join">Join</string>
+    <string name="call_is_calling">%1$s is calling</string>
+    <string name="call_ringing">Calling %1$s…</string>
+    <string name="call_incoming">Incoming call</string>
+    <string name="call_incoming_group">Incoming call in %1$s</string>
+    <string name="call_ignore">Answer later from the chat</string>
+    <plurals name="call_people">
+        <item quantity="one">%1$d in the call</item>
+        <item quantity="other">%1$d in the call</item>
+    </plurals>
+    <string name="call_started">%1$s started a call</string>
+    <string name="call_started_lasted">%1$s started a call that lasted %2$s</string>
+    <string name="call_missed">You missed a call from %1$s that lasted %2$s</string>
+    <string name="call_length_seconds">a few seconds</string>
+    <plurals name="call_length_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <plurals name="call_length_hours">
+        <item quantity="one">%1$d hour</item>
+        <item quantity="other">%1$d hours</item>
+    </plurals>
+    <string name="dm_you_lowercase">you</string>
+    <string name="dm_system_demoted">%1$s removed %2$s as owner</string>
+    <string name="call_ended">The call has ended</string>
 </resources>

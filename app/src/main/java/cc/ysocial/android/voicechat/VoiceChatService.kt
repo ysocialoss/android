@@ -85,7 +85,7 @@ class VoiceChatService : Service() {
             .setContentTitle(session?.target?.title?.ifBlank { null } ?: getString(R.string.voice_chat))
             .setContentText(
                 when (session?.status) {
-                    VoiceChatStatus.Live -> resources.getQuantityString(R.plurals.voice_chat_people_in, session.people.size, session.people.size)
+                    VoiceChatStatus.Live -> resources.getQuantityString(if (session.target.isCall) R.plurals.call_people else R.plurals.voice_chat_people_in, session.people.size, session.people.size)
                     VoiceChatStatus.Reconnecting -> getString(R.string.voice_chat_reconnecting)
                     else -> getString(R.string.voice_chat_connecting)
                 },

@@ -36,6 +36,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import cc.ysocial.android.ui.AppSounds
+import cc.ysocial.shared.dm.DmCallsApi
 
 /**
  * The one voice chat this phone is in. It lives with the process, not with a screen, and
@@ -47,9 +49,12 @@ import kotlinx.coroutines.launch
 class VoiceChatController(
     private val context: Context,
     private val api: VoiceChatsApi,
+    private val calls: DmCallsApi,
     private val scope: CoroutineScope,
     /** Before talking starts, to stop whatever plays. */
     private val onJoin: () -> Unit,
+    /** Hung up a call in a chat, so it shows there at once. */
+    private val onCallLeft: (conversationId: String) -> Unit,
 ) {
     private val prefs = context.getSharedPreferences("voice_chat_people", Context.MODE_PRIVATE)
 
@@ -65,11 +70,14 @@ class VoiceChatController(
     private var deafenJob: Job? = null
     private var micBeforeDeafen = false
 
-    fun isIn(postId: String): Boolean = session?.let { it.target.postId == postId && it.status.active } == true
+    fun isIn(postId: String): Boolean = session?.let { !it.target.isCall && it.target.postId == postId && it.status.active } == true
+
+    /** The chat whose call the viewer is in. */
+    val conversationId: String? get() = session?.takeIf { it.status.active }?.target?.conversationId
 
     /** Joins [target] once the microphone was asked for; see [VoiceChatHost]. */
     fun request(target: VoiceChatTarget) {
-        if (!isIn(target.postId)) requested = target
+        if (session?.let { it.status.active && it.target.sameAs(target) } != true) requested = target
     }
 
     /** Joins the requested chat, leaving the one before. Without a microphone one can still listen. */
@@ -84,11 +92,26 @@ class VoiceChatController(
     }
 
     fun leave() {
+        val before = session
+        if (before?.status == VoiceChatStatus.Live) AppSounds.play(context, R.raw.call_leave, AppSounds.Call)
         job?.cancel()
         job = null
         drop()
+        if (before?.status?.active == true) before.target.conversationId?.let(::hungUp)
         session = null
         VoiceChatService.stop(context)
+    }
+
+    /** The server notices by itself too, but only after a while. */
+    private fun hungUp(conversationId: String) {
+        onCallLeft(conversationId)
+        scope.launch {
+            try {
+                calls.left(conversationId)
+            } catch (_: ApiError) {
+                // It will notice.
+            }
+        }
     }
 
     /** Closes the notice of a chat that ended or failed. */
@@ -141,7 +164,7 @@ class VoiceChatController(
     fun voteToKick(personId: String, vote: Boolean) = act { api.voteToKick(it, personId, vote) }
 
     private fun act(action: suspend (postId: String) -> Unit) {
-        val postId = session?.target?.postId ?: return
+        val postId = session?.target?.postId?.ifEmpty { null } ?: return
         scope.launch {
             try {
                 action(postId)
@@ -189,7 +212,9 @@ class VoiceChatController(
 
     /** Connects and returns why it ended. [onLive] once it's through. */
     private suspend fun connect(target: VoiceChatTarget, onLive: () -> Unit): Gone = coroutineScope {
-        val ticket = ticket(target.postId)
+        // Only the first time starts a call: coming back to one that ended meanwhile doesn't ring again.
+        val first = session?.status == VoiceChatStatus.Connecting
+        val ticket = ticket { if (target.conversationId == null) api.join(target.postId) else calls.join(target.conversationId, target.start && first) }
         val next = LiveKit.create(
             context,
             RoomOptions(audioTrackPublishDefaults = AudioTrackPublishDefaults(audioBitrate = AudioPresets.SPEECH.maxBitrate)),
@@ -205,6 +230,7 @@ class VoiceChatController(
             subscribe(next)
             change { it.copy(status = VoiceChatStatus.Live) }
             onLive()
+            if (first) AppSounds.play(context, R.raw.call_join, AppSounds.Call)
             val now = session
             if (now?.deafened == true) sendDeafened() else if (next.localParticipant.permissions?.canPublish != false) setMicrophone(next, true)
             sync()
@@ -215,18 +241,18 @@ class VoiceChatController(
     }
 
     /** Asks for a ticket, again when the server is only busy. */
-    private suspend fun ticket(postId: String): VoiceChatTicket {
+    private suspend fun ticket(join: suspend () -> VoiceChatTicket): VoiceChatTicket {
         var wait = 500L
         repeat(TICKET_RETRIES) {
             try {
-                return api.join(postId)
+                return join()
             } catch (failure: ApiError) {
-                if (failure.status != 0 && failure.status !in busyStatuses) throw failure
+                if (failure.status != 0 && failure.status !in busyStatuses || failure.code == "dm_call_nobody") throw failure
             }
             delay(wait)
             wait *= 2
         }
-        return api.join(postId)
+        return join()
     }
 
     private suspend fun onEvent(from: Room, event: RoomEvent, gone: CompletableDeferred<Gone>) {
@@ -250,8 +276,17 @@ class VoiceChatController(
                 if (session?.deafened == true) sendDeafened()
                 sync()
             }
-            is RoomEvent.TrackPublished, is RoomEvent.ParticipantConnected -> {
+            is RoomEvent.TrackPublished -> {
                 subscribe(from)
+                sync()
+            }
+            is RoomEvent.ParticipantConnected -> {
+                if (session?.status == VoiceChatStatus.Live) AppSounds.play(context, R.raw.call_join, AppSounds.Call)
+                subscribe(from)
+                sync()
+            }
+            is RoomEvent.ParticipantDisconnected -> {
+                if (session?.status == VoiceChatStatus.Live) AppSounds.play(context, R.raw.call_leave, AppSounds.Call)
                 sync()
             }
             is RoomEvent.TrackSubscribed -> heard()
@@ -314,7 +349,8 @@ class VoiceChatController(
         deafenJob = scope.launch {
             repeat(3) { attempt ->
                 try {
-                    return@launch api.setDeafened(now.target.postId, now.deafened)
+                    val chat = now.target.conversationId
+                    return@launch if (chat == null) api.setDeafened(now.target.postId, now.deafened) else calls.setDeafened(chat, now.deafened)
                 } catch (_: ApiError) {
                     delay(1000L * (attempt + 1))
                 }
@@ -382,6 +418,7 @@ class VoiceChatController(
     }
 
     private fun finish(status: VoiceChatStatus, error: String?) {
+        session?.takeIf { it.status.active }?.target?.conversationId?.let(onCallLeft)
         change { VoiceChatSession(it.target, status, error = error) }
         VoiceChatService.stop(context)
     }

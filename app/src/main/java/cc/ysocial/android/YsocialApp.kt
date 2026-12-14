@@ -60,6 +60,8 @@ import cc.ysocial.android.presence.PresenceController
 import cc.ysocial.shared.api.PresenceApi
 import coil3.svg.SvgDecoder
 import cc.ysocial.android.ui.AppSounds
+import cc.ysocial.android.dm.CallsController
+import cc.ysocial.shared.dm.DmCallsApi
 
 /** Holds what lives as long as the process: the API client and the signed-in session. */
 class YsocialApp : Application(), SingletonImageLoader.Factory {
@@ -154,6 +156,10 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
     lateinit var presence: PresenceController
         private set
 
+    /** Calls in the viewer's chats. */
+    lateinit var calls: CallsController
+        private set
+
     /** The voice chat this phone is in. */
     lateinit var voiceChat: VoiceChatController
         private set
@@ -218,7 +224,16 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
         search = SearchApi(httpClient)
         recentSearches = RecentSearches.create(this)
         accountApis = AccountApis(httpClient, tokenStore::get)
-        voiceChat = VoiceChatController(this, accountApis.voiceChats, scope, onJoin = { postMedia.audio.pause() })
+        val callsApi = DmCallsApi(httpClient)
+        calls = CallsController(callsApi, scope, selfId = { (session.state as? AuthState.Active)?.session?.user?.id })
+        voiceChat = VoiceChatController(
+            this,
+            accountApis.voiceChats,
+            callsApi,
+            scope,
+            onJoin = { postMedia.audio.pause() },
+            onCallLeft = calls::left,
+        )
         push = PushController(this, accountApis.notifications, scope)
         translations = PostTranslations(
             api = posts,
@@ -250,6 +265,7 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
             session = session,
             scope = scope,
             presence = presence,
+            calls = calls,
         )
         // Realtime only while some screen of the app is visible; it catches up when it's back.
         // Per process, not per activity: the launcher aliases can briefly run a second instance.
