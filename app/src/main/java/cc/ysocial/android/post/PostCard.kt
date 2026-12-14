@@ -1,6 +1,7 @@
 package cc.ysocial.android.post
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import cc.ysocial.android.relations.AuthorMenu
+import cc.ysocial.android.relations.rememberAuthorTap
 import cc.ysocial.android.ui.theme.ExtraColors
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -83,9 +86,12 @@ fun PostCard(
     ) {
         if (repostedBy != null) RepostHeader(by = repostedBy) else if (onProfile && post.pinned) PinnedHeader()
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            val openProfile = LocalOpenProfile.current
-            val toProfile = if (openProfile != null) Modifier.clickable { openProfile(post.author.handle) } else Modifier
-            UserAvatar(url = post.author.avatarUrl, modifier = Modifier.size(AvatarSize).then(toProfile))
+            val authorTap = rememberAuthorTap(post.author)
+            val toProfile = if (authorTap != null) Modifier.clickable(onClick = authorTap::tap) else Modifier
+            Box {
+                UserAvatar(url = post.author.avatarUrl, modifier = Modifier.size(AvatarSize).then(toProfile))
+                if (authorTap != null) AuthorMenu(authorTap)
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Row {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
@@ -103,7 +109,7 @@ fun PostCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.alignByBaseline().weight(1f, fill = false),
+                            modifier = Modifier.alignByBaseline().weight(1f, fill = false).then(toProfile),
                         )
                         Text(
                             text = timeAgo(post.createdAt),

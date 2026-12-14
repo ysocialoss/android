@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cc.ysocial.android.R
 import cc.ysocial.android.post.LocalPostInteractions
+import cc.ysocial.android.relations.LocalRelations
 import cc.ysocial.android.ui.components.ProfileDivider
 import cc.ysocial.android.ui.components.UserAvatar
 import cc.ysocial.shared.api.ProfilesApi
@@ -161,6 +162,7 @@ private fun ConnectionPage(
 
     val interactions = LocalPostInteractions.current
     val scope = rememberCoroutineScope()
+    val relations = LocalRelations.current
     val busy = remember(handle, list) { mutableStateListOf<String>() }
     fun toggleFollow(user: ConnectionUser) {
         if (interactions?.signedOut == true) {
@@ -176,7 +178,9 @@ private fun ConnectionPage(
         busy += user.id
         scope.launch {
             try {
-                update(api.setFollowing(user.handle, next).isFollowing)
+                val following = api.setFollowing(user.handle, next).isFollowing
+                update(following)
+                relations?.record(user.id, following, System.nanoTime())
                 onFollowChanged()
             } catch (failure: ApiError) {
                 update(!next)

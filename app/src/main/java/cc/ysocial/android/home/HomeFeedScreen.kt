@@ -15,7 +15,9 @@ import cc.ysocial.shared.network.ApiError
 fun HomeFeedScreen(controller: HomeFeedController, compact: Boolean, outgoing: List<Post> = emptyList()) {
     val menu = LocalPostMenu.current
     HomeScreen(
-        feed = outgoing.map { FeedItem(it) } + controller.items.filterNot { menu?.isDeleted(it.post) == true },
+        feed = outgoing.map { FeedItem(it) } + controller.items.filterNot { item ->
+            menu != null && (menu.isHidden(item.post) || item.repostedBy?.let { menu.relations.isBlocked(it.id) } == true)
+        },
         // A new post of the viewer's: scroll up to it.
         scrollToTopKey = outgoing.firstOrNull()?.id,
         compact = compact,

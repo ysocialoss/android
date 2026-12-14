@@ -62,7 +62,7 @@ fun SavedPostsOverlay(visible: Boolean, api: PostsApi, onClose: () -> Unit) {
     }
 }
 
-/** Last saved first. A post leaves the list as soon as it's unsaved or deleted. */
+/** Last saved first. A post leaves the list as soon as it's unsaved or deleted, or its author blocked. */
 @Composable
 private fun SavedPostsScreen(api: PostsApi, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
@@ -90,7 +90,7 @@ private fun SavedPostsScreen(api: PostsApi, onBack: () -> Unit) {
         }
     }
     val loading = request != null && error == null
-    val posts = loaded.filter { menu == null || (menu.current(it).saved && !menu.isDeleted(it)) }
+    val posts = loaded.filter { menu == null || (menu.current(it).saved && !menu.isHidden(it)) }
 
     val list = rememberLazyListState()
     val nearEnd by remember {

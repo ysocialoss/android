@@ -13,9 +13,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import cc.ysocial.android.R
+import cc.ysocial.android.post.LocalPostInteractions
+import cc.ysocial.android.relations.LocalRelations
 import cc.ysocial.android.ui.theme.YsocialTheme
 
-/** One section's page. Only Appearance is built so far; the rest say so. */
+/** One section's page. Appearance and, signed in, the blocked accounts are built so far; the rest say so. */
 @Composable
 fun SettingsSectionScreen(
     section: SettingsSection,
@@ -24,8 +26,11 @@ fun SettingsSectionScreen(
     modifier: Modifier = Modifier,
 ) {
     SettingsPage(title = stringResource(section.title), onBack = onBack, modifier = modifier) {
-        when (section) {
-            SettingsSection.Appearance -> AppearanceSettingsContent(appearance)
+        val relations = LocalRelations.current
+        val canBlock = LocalPostInteractions.current?.canReply == true
+        when {
+            section == SettingsSection.Appearance -> AppearanceSettingsContent(appearance)
+            section == SettingsSection.Privacy && relations != null && canBlock -> BlockedAccounts(relations)
             else -> Box(
                 modifier = Modifier.fillMaxSize().padding(16.dp),
                 contentAlignment = Alignment.Center,

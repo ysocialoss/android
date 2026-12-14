@@ -94,6 +94,8 @@ fun ProfileScreen(
      * buttons.
      */
     onBack: (() -> Unit)? = null,
+    /** Next to the share button on someone else's profile, e.g. a menu. */
+    topAction: (@Composable () -> Unit)? = null,
     /** They follow the viewer: "Follows you" next to the handle. */
     followsYou: Boolean = false,
     /** Shown across from the avatar, under the banner, e.g. the follow button. */
@@ -159,7 +161,10 @@ fun ProfileScreen(
                                 contentDescription = stringResource(R.string.back),
                             )
                         }
-                        shareButton()
+                        Row {
+                            shareButton()
+                            topAction?.invoke()
+                        }
                     }
                 } else {
                     // IconButton insets its 24dp icon by 12dp; 4dp more puts the icon edge on the

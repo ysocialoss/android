@@ -57,6 +57,8 @@ import androidx.compose.ui.unit.times
 import cc.ysocial.android.R
 import cc.ysocial.android.post.menu.LocalPostMenu
 import cc.ysocial.android.post.menu.PostMenuButton
+import cc.ysocial.android.relations.AuthorMenu
+import cc.ysocial.android.relations.rememberAuthorTap
 import cc.ysocial.android.ui.components.UserAvatar
 import cc.ysocial.shared.api.PostsApi
 import cc.ysocial.shared.network.ApiError
@@ -90,12 +92,17 @@ private fun LoadedThread.withReply(reply: Post): LoadedThread {
     return copy(replies = replies.take(end) + (reply to depth + 1) + replies.drop(end))
 }
 
-/** The thread without the [deleted] replies and everything below them. */
-private fun LoadedThread.without(deleted: Set<String>): LoadedThread {
-    if (deleted.isEmpty()) return this
+/** The thread without the [deleted] replies, those by [blocked] people, and everything below them. */
+private fun LoadedThread.without(deleted: Set<String>, blocked: Set<String>): LoadedThread {
+    if (deleted.isEmpty() && blocked.isEmpty()) return this
     val gone = deleted.toHashSet()
     // Parents come before their replies.
-    return copy(replies = replies.filterNot { (reply, _) -> (reply.id in gone || reply.parentId in gone).also { if (it) gone += reply.id } })
+    return copy(
+        ancestors = ancestors.filterNot { it.author.id in blocked },
+        replies = replies.filterNot { (reply, _) ->
+            (reply.id in gone || reply.parentId in gone || reply.author.id in blocked).also { if (it) gone += reply.id }
+        },
+    )
 }
 
 /** Deeper replies than this get a "continue" link instead of more indentation. */
@@ -158,10 +165,12 @@ fun PostScreen(
     LaunchedEffect(postId, interactions) {
         interactions?.replies?.collect { reply -> thread = thread?.withReply(reply) }
     }
-    // Deleting a post takes its replies with it: leave when this one is gone, else catch up the counts.
+    // Deleting a post takes its replies with it: leave when this one is gone (or its author blocked), else catch up
+    // the counts.
     val menu = LocalPostMenu.current
     val deleted = menu?.deleted.orEmpty()
-    val gone = thread?.let { it.post.id in deleted || it.ancestors.any { above -> above.id in deleted } } == true
+    val blocked = menu?.relations?.blocked.orEmpty()
+    val gone = thread?.let { it.post.id in deleted || it.post.author.id in blocked || it.ancestors.any { above -> above.id in deleted } } == true
     LaunchedEffect(gone) { if (gone) onBack() }
     LaunchedEffect(postId, menu) { menu?.deletions?.collect { load() } }
     BackHandler(onBack = onBack)
@@ -181,8 +190,8 @@ fun PostScreen(
                 loaded != null -> Column(Modifier.fillMaxSize()) {
                     // Replies still being sent show (dimmed) where they'll end up.
                     val outgoing = interactions?.outgoingReplies.orEmpty()
-                    val shown = remember(loaded, outgoing, deleted) {
-                        outgoing.fold(loaded.without(deleted)) { acc, reply -> acc.withReply(reply) }
+                    val shown = remember(loaded, outgoing, deleted, blocked) {
+                        outgoing.fold(loaded.without(deleted, blocked)) { acc, reply -> acc.withReply(reply) }
                     }
                     val target = shown.replies.firstOrNull { it.first.id == replyTargetId }?.first ?: loaded.post
                     CompositionLocalProvider(
@@ -349,10 +358,13 @@ private fun FocusedPost(post: Post, connectFromPrev: Boolean) {
             }
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp - ActionPadding),
     ) {
-        val openProfile = LocalOpenProfile.current
+        val authorTap = rememberAuthorTap(post.author)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            val toProfile = if (openProfile != null) Modifier.clickable { openProfile(post.author.handle) } else Modifier
-            UserAvatar(post.author.avatarUrl, Modifier.size(44.dp).then(toProfile))
+            val toProfile = if (authorTap != null) Modifier.clickable(onClick = authorTap::tap) else Modifier
+            Box {
+                UserAvatar(post.author.avatarUrl, Modifier.size(44.dp).then(toProfile))
+                if (authorTap != null) AuthorMenu(authorTap)
+            }
             Column(Modifier.weight(1f).then(toProfile)) {
                 Text(
                     post.author.displayName,

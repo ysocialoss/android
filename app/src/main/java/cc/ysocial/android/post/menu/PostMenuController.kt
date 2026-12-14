@@ -13,6 +13,7 @@ import cc.ysocial.android.post.PostInteractions
 import cc.ysocial.android.post.composer.PostComposerController
 import cc.ysocial.android.post.toPost
 import cc.ysocial.android.profile.ProfileFeed
+import cc.ysocial.android.relations.RelationsController
 import cc.ysocial.shared.api.PostsApi
 import cc.ysocial.shared.api.ReportsApi
 import cc.ysocial.shared.composer.PostComposer
@@ -28,16 +29,17 @@ import kotlinx.coroutines.launch
 
 /**
  * The menu on a post and what it does: edit, delete and pin the viewer's own posts, save any post,
- * and report other people's. It lives as long as the app, so an edit or report being written
+ * and report other people's (following and blocking them is up to [relations]). It lives as long as the app, so an edit or report being written
  * survives the screen being recreated.
  *
  * Lists keep the posts they loaded; what changed since is kept here by post id, so a post shows
- * the same everywhere. Show a post as [current] says and leave out those [isDeleted].
+ * the same everywhere. Show a post as [current] says and leave out those [isHidden].
  */
 class PostMenuController(
     private val posts: PostsApi,
     private val reports: ReportsApi,
     private val interactions: PostInteractions,
+    val relations: RelationsController,
     private val scope: CoroutineScope,
     /** The text field of an edit, with its `#topic` and `@mention` suggestions. */
     private val newComposer: () -> PostComposerController,
@@ -120,16 +122,21 @@ class PostMenuController(
         )
     }
 
-    /** Whether the viewer deleted [post], or the post it replies to, which takes its replies with it. */
-    fun isDeleted(post: Post): Boolean = post.id in deleted || (post.parentId != null && post.parentId in deleted)
+    /**
+     * Whether to leave [post] out: the viewer blocked its author, or deleted it or the post it
+     * replies to, which takes its replies with it.
+     */
+    fun isHidden(post: Post): Boolean =
+        post.id in deleted || (post.parentId != null && post.parentId in deleted) || relations.isBlocked(post.author.id)
 
-    /** A profile's tabs as they are now: without deleted posts, and the pinned post first. */
+    /** A profile's tabs as they are now: without deleted posts and blocked people's, and the pinned post first. */
     fun current(feed: ProfileFeed): ProfileFeed {
-        val (top, rest) = feed.posts.filterNot(::isDeleted).map(::current).partition { it.pinned }
+        val (top, rest) = feed.posts.filterNot(::isHidden).map(::current).partition { it.pinned }
         return ProfileFeed(
             posts = top + rest.sortedByDescending { it.createdAt },
-            replies = feed.replies.filterNot { isDeleted(it.reply) },
-            reposts = feed.reposts.filterNot { isDeleted(it.post) },
+            replies = feed.replies.filterNot { isHidden(it.reply) }
+                .map { thread -> if (thread.parent?.let(::isHidden) == true) thread.copy(parent = null) else thread },
+            reposts = feed.reposts.filterNot { isHidden(it.post) },
         )
     }
 

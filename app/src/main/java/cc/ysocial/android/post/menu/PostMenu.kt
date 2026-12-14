@@ -2,6 +2,7 @@ package cc.ysocial.android.post.menu
 
 import android.widget.Toast
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -28,8 +30,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,6 +56,8 @@ import cc.ysocial.android.post.AvatarSize
 import cc.ysocial.android.post.Post
 import com.composables.icons.lucide.R as LucideR
 import kotlinx.coroutines.launch
+import cc.ysocial.android.post.PostAuthor
+import cc.ysocial.android.relations.RelationsController
 
 /** The "…" at the end of a post's name line. Takes up no more height than the line. */
 @Composable
@@ -121,7 +128,7 @@ fun PostMenuHost(controller: PostMenuController, avatarUrl: String?) {
 
 /**
  * The web's drawer: on the viewer's own posts edit, pin, save and delete; on others' save,
- * in a feed why it's there, and report. A choice closes the sheet first, then runs.
+ * in a feed why it's there, follow, block and report. A choice closes the sheet first, then runs.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -167,16 +174,49 @@ private fun PostMenuSheet(controller: PostMenuController, target: MenuTarget) {
                     choose { controller.explain(why) }
                 }
             }
+            val relations = controller.relations
+            val canRelate = relations.canRelateTo(post.author)
+            if (canRelate) FollowRow(relations, post.author) { choose { relations.toggleFollow(post.author) } }
             HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
             if (mine) {
                 MenuRow(LucideR.drawable.lucide_ic_trash_2, stringResource(R.string.delete_post), destructive = true) {
                     choose { controller.askToDelete(post) }
                 }
             } else {
+                if (canRelate) {
+                    MenuRow(LucideR.drawable.lucide_ic_ban, stringResource(R.string.block_handle, post.author.handle), destructive = true) {
+                        choose { relations.askToBlock(post.author) }
+                    }
+                }
                 MenuRow(LucideR.drawable.lucide_ic_flag, reportTitle(post), destructive = true) {
                     choose { controller.startReport(post) }
                 }
             }
+        }
+    }
+}
+
+/** Posts don't say whether their author is followed: a grey bar until that's loaded, nothing if it can't be. */
+@Composable
+private fun FollowRow(relations: RelationsController, author: PostAuthor, onClick: () -> Unit) {
+    var failed by remember(author.id) { mutableStateOf(false) }
+    LaunchedEffect(author.id) { failed = !relations.load(author) }
+    val relation = relations.relation(author)
+    when {
+        relation != null -> MenuRow(
+            if (relation.following) LucideR.drawable.lucide_ic_user_check else LucideR.drawable.lucide_ic_user_plus,
+            stringResource(if (relation.following) R.string.unfollow_handle else R.string.follow_handle, author.handle),
+            enabled = !relation.sending,
+            onClick = onClick,
+        )
+        !failed -> Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.height(48.dp).padding(horizontal = 10.dp),
+        ) {
+            val grey = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+            Box(Modifier.size(20.dp).background(grey, CircleShape))
+            Box(Modifier.size(width = 144.dp, height = 16.dp).background(grey, RoundedCornerShape(4.dp)))
         }
     }
 }

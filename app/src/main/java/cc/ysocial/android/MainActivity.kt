@@ -40,6 +40,9 @@ import cc.ysocial.android.post.menu.PostMenuController
 import cc.ysocial.android.post.menu.PostMenuHost
 import cc.ysocial.android.post.LocalReplyHandler
 import cc.ysocial.android.post.Post
+import cc.ysocial.android.relations.LocalRelations
+import cc.ysocial.android.relations.RelationsController
+import cc.ysocial.android.relations.RelationsHost
 import cc.ysocial.shared.api.PostsApi
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
@@ -115,6 +118,7 @@ class MainActivity : ComponentActivity() {
                             posts = app.posts,
                             composers = app.composers,
                             postMenu = app.postMenu,
+                            relations = app.relations,
                             appearance = appearance,
                             changelog = app.changelog,
                         )
@@ -152,6 +156,7 @@ private fun AuthGate(
     posts: PostsApi,
     composers: PostComposers,
     postMenu: PostMenuController,
+    relations: RelationsController,
     appearance: AppearanceSettings,
     changelog: ChangelogController,
 ) {
@@ -217,6 +222,7 @@ private fun AuthGate(
         if (viewerKnown) {
             composers.viewerChanged(composerViewer)
             postMenu.viewerChanged(composerViewer)
+            relations.viewerChanged(composerViewer)
         }
     }
     // The repost menu's "Quote" opens a composer for a quote of that post.
@@ -248,6 +254,7 @@ private fun AuthGate(
             LocalQuoteHandler provides quotePost,
             LocalShare provides share,
             LocalPostMenu provides postMenu,
+            LocalRelations provides relations,
         ) {
             MainScreen(
                 appearance = appearance,
@@ -291,6 +298,7 @@ private fun AuthGate(
             LocalQuoteHandler provides quotePost,
             LocalShare provides share,
             LocalPostMenu provides postMenu,
+            LocalRelations provides relations,
         ) {
             // An open chat covers the tabs; posts and profiles opened from it go on top.
             val dmSession = dm.session
@@ -340,6 +348,7 @@ private fun AuthGate(
                 }
             }
             PostMenuHost(postMenu, avatarUrl = account?.avatarUrl)
+            RelationsHost(relations)
         }
         ChangelogOverlay(
             visible = changelogOpen,

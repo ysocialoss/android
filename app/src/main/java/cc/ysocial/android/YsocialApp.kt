@@ -4,6 +4,8 @@ import android.app.Application
 import android.os.Build
 import cc.ysocial.android.dm.DmController
 import cc.ysocial.android.dm.KeystoreDmStore
+import cc.ysocial.android.relations.RelationsController
+import cc.ysocial.shared.api.BlocksApi
 import cc.ysocial.shared.dm.DmApi
 import cc.ysocial.shared.dm.DmTrust
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -89,6 +91,10 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
     lateinit var postMenu: PostMenuController
         private set
 
+    /** Who the viewer follows and blocks. */
+    lateinit var relations: RelationsController
+        private set
+
     /** Media and link previews for post attachments, and the player for their audio. */
     lateinit var postMedia: PostMedia
         private set
@@ -138,7 +144,8 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
             scope = scope,
             canPost = { postInteractions.canReply },
         )
-        postMenu = PostMenuController(posts, ReportsApi(httpClient), postInteractions, scope, newComposer = composers::edit)
+        relations = RelationsController(profiles, BlocksApi(httpClient), postInteractions, scope)
+        postMenu = PostMenuController(posts, ReportsApi(httpClient), postInteractions, relations, scope, newComposer = composers::edit)
         dm = DmController(
             api = DmApi(httpClient),
             trust = DmTrust(KeystoreDmStore(this)),

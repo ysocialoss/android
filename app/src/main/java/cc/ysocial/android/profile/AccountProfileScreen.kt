@@ -16,6 +16,7 @@ import cc.ysocial.android.post.toAuthor
 import cc.ysocial.android.post.toPost
 import cc.ysocial.android.post.LocalOpenProfile
 import cc.ysocial.android.post.menu.LocalPostMenu
+import cc.ysocial.android.relations.LocalRelations
 import cc.ysocial.shared.api.ProfilesApi
 import cc.ysocial.shared.contract.ConnectionList
 import cc.ysocial.shared.contract.ProfilePage
@@ -57,6 +58,8 @@ fun AccountProfileScreen(
     // tabs and any further pages already loaded.
     var headerRefresh by remember(account.handle) { mutableIntStateOf(0) }
     LaunchedEffect(account.handle, menu) { menu?.deletions?.collect { headerRefresh++ } }
+    val relations = LocalRelations.current
+    LaunchedEffect(account.handle, relations) { relations?.changes?.collect { headerRefresh++ } }
     LaunchedEffect(account.handle, headerRefresh) {
         if (headerRefresh == 0) return@LaunchedEffect
         try {
