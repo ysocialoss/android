@@ -126,6 +126,14 @@ import cc.ysocial.android.dm.CallsController
 import cc.ysocial.android.dm.IncomingCall
 import cc.ysocial.android.dm.LocalCalls
 import cc.ysocial.android.dm.title
+import cc.ysocial.android.auth.BanDialog
+import cc.ysocial.android.auth.EnterInviteDialog
+import cc.ysocial.android.auth.FeedChoiceDialog
+import cc.ysocial.android.auth.InviteScreen
+import cc.ysocial.android.auth.InviteViewer
+import cc.ysocial.android.auth.WelcomeDialog
+import cc.ysocial.android.navigation.TopBanner
+import com.composables.icons.lucide.R as LucideR
 
 // Same scrims enableEdgeToEdge() uses by default for 3-button navigation.
 private val LightNavScrim = android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
@@ -205,7 +213,9 @@ class MainActivity : ComponentActivity() {
             return
         }
         val uri = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data ?: return
-        (application as YsocialApp).session.handleRedirect(uri)
+        if ((application as YsocialApp).session.handleRedirect(uri)) return
+        // A link to the site.
+        opening = OpenTarget.of(uri.path.orEmpty()) ?: return
     }
 }
 
@@ -355,13 +365,23 @@ private fun AuthGate(
     // An open chat needs no notification anymore.
     val openChat = dm.openConversationId
     LaunchedEffect(openChat) { if (openChat != null) PushNotification.clear(context, openChat) }
-    // From a tapped notification. Conversations open once this phone's keys are read.
+    // Which tab the main screen should go to: Home after posting, where the post appears.
+    var showTab by remember { mutableStateOf<ShowTab?>(null) }
+    // An invite link that was opened, until it's used or put aside.
+    var invite by rememberSaveable { mutableStateOf<String?>(null) }
+    var enteringInvite by rememberSaveable { mutableStateOf(false) }
+    var banOpen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(active?.user?.id, active?.ban != null) { banOpen = active?.ban != null }
+    // From a tapped notification or a link. Conversations open once this phone's keys are read.
     val dmIsReady = dm.ready != null
-    LaunchedEffect(opening, active != null, dmIsReady, dm.conversationsLoaded) {
+    LaunchedEffect(opening, active != null, viewerKnown, dmIsReady, dm.conversationsLoaded) {
         when {
-            opening == null || active == null -> return@LaunchedEffect
+            opening == null || !viewerKnown -> return@LaunchedEffect
             opening is OpenTarget.Post -> openPost(opening.id)
             opening is OpenTarget.Profile -> openProfile(opening.handle)
+            opening is OpenTarget.Invite -> invite = opening.code
+            // Messages say themselves what's missing.
+            opening is OpenTarget.Messages && !dmAllowed -> showTab = ShowTab(BottomNavTab.Messages)
             opening is OpenTarget.Messages -> {
                 // Joining a call also says whose it is.
                 if (!dmIsReady || opening.answer && !dm.conversationsLoaded) return@LaunchedEffect
@@ -369,19 +389,18 @@ private fun AuthGate(
                 postStack.clear()
                 searchOpen = false
                 savedOpen = false
+                if (opening.conversationId == null) showTab = ShowTab(BottomNavTab.Messages)
                 opening.conversationId?.let { id ->
                     dm.open(id)
                     if (opening.answer) {
                         calls.quiet(id)
-                        voiceChat.request(VoiceChatTarget.call(id, dm.conversations.find { it.id == id }?.title(context, active.user.id).orEmpty(), start = false))
+                        voiceChat.request(VoiceChatTarget.call(id, dm.conversations.find { it.id == id }?.title(context, active?.user?.id.orEmpty()).orEmpty(), start = false))
                     }
                 }
             }
         }
         onOpened()
     }
-    // Which tab the main screen should go to: Home after posting, where the post appears.
-    var showTab by remember { mutableStateOf<ShowTab?>(null) }
     val showHome: () -> Unit = { showTab = ShowTab(BottomNavTab.Home) }
     var statusOpen by rememberSaveable { mutableStateOf(false) }
     // Straight into the chat with someone, from their profile. Without this phone set up, Messages says what's missing.
@@ -436,7 +455,30 @@ private fun AuthGate(
             MainScreen(
                 appearance = appearance,
                 account = account,
-                awaitingApproval = active != null && active.pendingApproval && active.ban == null,
+                banners = buildList {
+                    val ban = active?.ban
+                    if (ban != null) {
+                        add(
+                            TopBanner(
+                                icon = LucideR.drawable.lucide_ic_shield_alert,
+                                title = stringResource(R.string.ban_banner),
+                                action = stringResource(R.string.ban_details),
+                                serious = true,
+                                onAction = { banOpen = true },
+                            ),
+                        )
+                    } else if (active?.pendingApproval == true) {
+                        add(
+                            TopBanner(
+                                icon = LucideR.drawable.lucide_ic_clock,
+                                title = stringResource(R.string.awaiting_approval),
+                                body = stringResource(R.string.awaiting_approval_banner),
+                                action = stringResource(R.string.invite_enter),
+                                onAction = { enteringInvite = true },
+                            ),
+                        )
+                    }
+                },
                 onNewPostClick = { if (interactions.canReply) newPostOpen = true else interactions.promptForAccess() },
                 showTab = showTab,
                 onProfileTabHold = { if (dmAllowed) statusOpen = true },
@@ -725,8 +767,16 @@ private fun AuthGate(
                 suggestedDisplayName = state.session.suggestedDisplayName,
                 busy = session.busy,
                 error = session.actionError,
-                onSubmit = session::onboard,
+                account = accountApis.account,
+                invitedBy = session.invitedBy,
+                canNotify = push.supported,
+                onSubmit = { chosen ->
+                    session.onboard(chosen.handle, chosen.pronouns, chosen.displayName, chosen.personalize) {
+                        if (chosen.notify) push.turnOn()
+                    }
+                },
                 onSignOut = session::signOut,
+                onDiscard = session::discardSignup,
             )
             is AuthState.Active -> if (state.session.termsCurrent == false) {
                 AcceptTermsScreen(
@@ -735,8 +785,45 @@ private fun AuthGate(
                     onAccept = { session.acceptTerms(state.session.termsVersion) },
                     onSignOut = session::signOut,
                 )
+            } else if (session.welcome) {
+                WelcomeDialog(onDismiss = session::welcomed)
+            } else if (dmAllowed && state.session.feedChoiceNeeded) {
+                FeedChoiceDialog(busy = session.busy, error = session.actionError, onChoose = session::chooseFeed)
             }
             is AuthState.SignedOut -> Unit
+        }
+        active?.ban?.let { ban ->
+            if (banOpen && active.termsCurrent != false) BanDialog(ban, onOpenProfile = openProfile, onDismiss = { banOpen = false })
+        }
+        if (enteringInvite) {
+            EnterInviteDialog(
+                onCode = {
+                    enteringInvite = false
+                    invite = it
+                },
+                onDismiss = { enteringInvite = false },
+            )
+        }
+        val inviteCode = invite
+        if (inviteCode != null && viewerKnown) {
+            InviteScreen(
+                code = inviteCode,
+                api = accountApis.invites,
+                viewer = when {
+                    active == null -> InviteViewer.New
+                    active.pendingApproval -> InviteViewer.Waitlisted
+                    else -> InviteViewer.Member
+                },
+                onSignIn = { inviter ->
+                    invite = null
+                    session.signIn(context, inviteCode, inviter)
+                },
+                onRedeemed = {
+                    invite = null
+                    session.reloadQuietly()
+                },
+                onClose = { invite = null },
+            )
         }
         WhatsNewSheet(
             whatsNew = changelog.whatsNew?.takeIf { readyForWhatsNew },

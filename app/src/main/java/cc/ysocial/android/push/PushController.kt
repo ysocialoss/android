@@ -69,6 +69,17 @@ class PushController(
         if (enabled || endpoint != null) forget()
     }
 
+    /** Turns notifications on when the server's config isn't at hand. */
+    fun turnOn() {
+        scope.launch {
+            try {
+                api.pushConfig(endpoint).publicKey?.let(::turnOn)
+            } catch (_: ApiError) {
+                problem = R.string.push_failed
+            }
+        }
+    }
+
     /** [publicKey] is the server's, from its push config. */
     fun turnOn(publicKey: String) {
         if (busy) return

@@ -1,6 +1,5 @@
 package cc.ysocial.android.auth
 
-import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -25,7 +23,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,8 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -47,6 +42,9 @@ import cc.ysocial.android.R
 import cc.ysocial.android.navigation.LocalFloatingNavPadding
 import cc.ysocial.android.ui.theme.YsocialTheme
 import com.composables.icons.lucide.R as LucideR
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 
 private val HandlePattern = Regex("^[a-z0-9_]{3,32}$")
 private const val PRONOUNS_LIMIT = 80
@@ -144,68 +142,6 @@ fun UnreachableScreen(
     }
 }
 
-/** First sign-in: pick a handle and accept the terms, like the web's /onboarding. */
-@Composable
-fun OnboardingScreen(
-    suggestedHandle: String,
-    suggestedDisplayName: String,
-    busy: Boolean,
-    error: AuthError?,
-    onSubmit: (handle: String, pronouns: String, displayName: String) -> Unit,
-    onSignOut: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var handle by rememberSaveable { mutableStateOf(suggestedHandle.lowercase()) }
-    var displayName by rememberSaveable { mutableStateOf(suggestedDisplayName) }
-    var pronouns by rememberSaveable { mutableStateOf("") }
-    var accepted by rememberSaveable { mutableStateOf(false) }
-    val handleValid = HandlePattern.matches(handle)
-
-    AuthPage(modifier = modifier) {
-        Text(text = stringResource(R.string.onboarding_title), style = MaterialTheme.typography.headlineSmall)
-        OutlinedTextField(
-            value = handle,
-            onValueChange = { handle = it.lowercase().trim() },
-            label = { Text(stringResource(R.string.handle)) },
-            prefix = { Text("@") },
-            supportingText = { Text(stringResource(R.string.handle_rules)) },
-            isError = handle.isNotEmpty() && !handleValid,
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Next),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = displayName,
-            onValueChange = { displayName = it },
-            label = { Text(stringResource(R.string.display_name)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = pronouns,
-            onValueChange = { pronouns = it.take(PRONOUNS_LIMIT) },
-            label = { Text(stringResource(R.string.pronouns)) },
-            placeholder = { Text(stringResource(R.string.pronouns_placeholder)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        TermsCheckbox(checked = accepted, onCheckedChange = { accepted = it })
-        Button(
-            onClick = { onSubmit(handle, pronouns.trim(), displayName.trim()) },
-            enabled = handleValid && accepted && !busy,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text(stringResource(R.string.continue_label))
-        }
-        ErrorText(error)
-        OutlinedButton(onClick = onSignOut, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.sign_out))
-        }
-    }
-}
-
 /** The terms changed since this account accepted them. */
 @Composable
 fun AcceptTermsScreen(
@@ -215,16 +151,14 @@ fun AcceptTermsScreen(
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var oldEnough by rememberSaveable { mutableStateOf(false) }
     var accepted by rememberSaveable { mutableStateOf(false) }
     AuthPage(modifier = modifier) {
         Text(text = stringResource(R.string.terms_updated_title), style = MaterialTheme.typography.headlineSmall)
-        Text(
-            text = stringResource(R.string.terms_updated_body),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        TermsCheckbox(checked = accepted, onCheckedChange = { accepted = it })
-        Button(onClick = onAccept, enabled = accepted && !busy, modifier = Modifier.fillMaxWidth()) {
+        LegalText(R.string.terms_updated_body, style = MaterialTheme.typography.bodyLarge, align = TextAlign.Center)
+        CheckRow(R.string.terms_age, oldEnough, !busy) { oldEnough = it }
+        CheckRow(R.string.terms_accept, accepted, !busy) { accepted = it }
+        Button(onClick = onAccept, enabled = oldEnough && accepted && !busy, modifier = Modifier.fillMaxWidth()) {
             if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text(stringResource(R.string.continue_label))
         }
         ErrorText(error)
@@ -235,15 +169,24 @@ fun AcceptTermsScreen(
 }
 
 @Composable
-private fun TermsCheckbox(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Checkbox(checked = checked, onCheckedChange = onCheckedChange)
-        Text(text = stringResource(R.string.accept_terms), style = MaterialTheme.typography.bodyMedium)
+private fun CheckRow(text: Int, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
+            .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onChange)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
+        Text(text = stringResource(text), style = MaterialTheme.typography.bodyMedium)
     }
 }
 
 @Composable
-private fun ErrorText(error: AuthError?) {
+internal fun ErrorText(error: AuthError?) {
     if (error == null) return
     Text(
         text = authErrorMessage(error),
@@ -258,6 +201,7 @@ private fun ErrorText(error: AuthError?) {
 internal fun authErrorMessage(error: AuthError): String {
     val message = when (error.code) {
         "invalid_handle" -> stringResource(R.string.error_invalid_handle)
+        "handle_taken" -> stringResource(R.string.error_handle_taken)
         "invalid_profile" -> stringResource(R.string.error_invalid_profile)
         "invalid_login_code", "invalid_login_state" -> stringResource(R.string.error_login_expired)
         "network_unavailable" -> stringResource(R.string.error_offline)
@@ -290,20 +234,5 @@ internal fun AuthPage(modifier: Modifier = Modifier, content: @Composable () -> 
 fun SignedOutProfileScreenPreview() {
     YsocialTheme {
         SignedOutProfileScreen(error = AuthError("login_failed", "YS-9123"), onSignIn = {}, onSettingsClick = {})
-    }
-}
-
-@Preview(name = "Onboarding · dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Composable
-fun OnboardingScreenPreview() {
-    YsocialTheme(darkTheme = true) {
-        OnboardingScreen(
-            suggestedHandle = "whz",
-            suggestedDisplayName = "whz",
-            busy = false,
-            error = null,
-            onSubmit = { _, _, _ -> },
-            onSignOut = {},
-        )
     }
 }

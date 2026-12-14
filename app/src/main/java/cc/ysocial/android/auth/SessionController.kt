@@ -15,6 +15,8 @@ import cc.ysocial.shared.network.ApiError
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import cc.ysocial.shared.contract.SessionUser
+import android.content.SharedPreferences
+import androidx.core.content.edit
 
 /** Where sign-in stands. The UI shows one screen per state. */
 sealed interface AuthState {
@@ -55,6 +57,10 @@ class SessionController(
     private val authApi: AuthApi,
     private val tokenStore: KeystoreTokenStore,
     private val scope: CoroutineScope,
+    /** Saves whether the viewer's feed is tuned to them. */
+    private val setPersonalized: suspend (Boolean) -> Unit,
+    /** Remembers which accounts were on the waitlist, to welcome them once they aren't. */
+    private val waitlist: SharedPreferences,
 ) {
     var state: AuthState by mutableStateOf(
         if (tokenStore.get() == null) AuthState.SignedOut() else AuthState.Loading,
@@ -67,6 +73,14 @@ class SessionController(
 
     /** Why the last onboarding or terms request failed. Cleared when the next one starts. */
     var actionError by mutableStateOf<AuthError?>(null)
+        private set
+
+    /** The account was let in since the last time: says so until [welcomed]. */
+    var welcome by mutableStateOf(false)
+        private set
+
+    /** Who invited the person signing up, if someone did. */
+    var invitedBy by mutableStateOf<String?>(null)
         private set
 
     init {
@@ -101,15 +115,17 @@ class SessionController(
                         state = AuthState.SignedOut()
                     }
                     is Session.Onboarding -> state = AuthState.Onboarding(session)
-                    is Session.Active -> state = AuthState.Active(session)
+                    is Session.Active -> state = active(session)
                 }
             } catch (_: ApiError) {
             }
         }
     }
 
-    fun signIn(context: Context) {
-        val login = AppLogin.start(baseUrl, REDIRECT_URI)
+    /** With an [invite]'s code a new account gets in without waiting. */
+    fun signIn(context: Context, invite: String? = null, inviter: String? = null) {
+        invitedBy = inviter
+        val login = AppLogin.start(baseUrl, REDIRECT_URI, invite)
         tokenStore.pendingVerifier = login.verifier
         state = AuthState.SignedOut()
         CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, login.url.toUri())
@@ -143,9 +159,45 @@ class SessionController(
         return true
     }
 
-    fun onboard(handle: String, pronouns: String, displayName: String) = action {
+    /** Finishes signing up, then runs [then]. */
+    fun onboard(handle: String, pronouns: String, displayName: String, personalize: Boolean, then: () -> Unit) = action {
         authApi.onboard(handle, pronouns, displayName)
+        // Asked again later if this didn't get through.
+        try {
+            setPersonalized(personalize)
+        } catch (_: ApiError) {
+        }
+        invitedBy = null
         loadSession()
+        then()
+    }
+
+    /** Deletes a sign-up that wasn't finished. */
+    fun discardSignup() = action {
+        authApi.discardSignup()
+        invitedBy = null
+        state = AuthState.SignedOut()
+    }
+
+    fun chooseFeed(personalize: Boolean) = action {
+        setPersonalized(personalize)
+        loadSession()
+    }
+
+    fun welcomed() {
+        welcome = false
+    }
+
+    /** Notices when an account gets off the waitlist, also while the app was closed. */
+    private fun active(session: Session.Active): AuthState {
+        val id = session.user.id
+        if (session.pendingApproval) {
+            waitlist.edit { putBoolean(id, true) }
+        } else if (session.ban == null && waitlist.contains(id)) {
+            waitlist.edit { remove(id) }
+            welcome = true
+        }
+        return AuthState.Active(session)
     }
 
     fun acceptTerms(version: String) = action {
@@ -216,7 +268,7 @@ class SessionController(
                     AuthState.SignedOut()
                 }
                 is Session.Onboarding -> AuthState.Onboarding(session)
-                is Session.Active -> AuthState.Active(session)
+                is Session.Active -> active(session)
             }
         } catch (error: ApiError) {
             if (error.status == 401) AuthState.SignedOut() else AuthState.Unreachable(AuthError.from(error))

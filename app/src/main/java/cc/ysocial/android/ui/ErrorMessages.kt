@@ -46,6 +46,8 @@ private fun errorText(error: ApiError): Int = when (error.code) {
     "domain_connect_unavailable" -> R.string.error_domain_connect_unavailable
     "invite_limit_reached" -> R.string.error_invites_used_up
     "invite_not_found" -> R.string.error_invite_gone
+    "invite_invalid" -> R.string.invite_gone_title
+    "already_approved" -> R.string.invite_member_body
     "invalid_confirmation" -> R.string.error_invalid_confirmation
     "protected_account" -> R.string.error_protected_account
     "export_rate_limited" -> R.string.error_export_rate_limited

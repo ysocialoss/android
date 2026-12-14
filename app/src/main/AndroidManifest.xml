@@ -62,6 +62,20 @@
                     android:path="/callback"
                     android:scheme="ysocial" />
             </intent-filter>
+            <!-- Links to the site. Android asks before using the app for them, or it's chosen in the settings. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="https" />
+                <data android:host="ysocial.cc" />
+                <data android:pathPrefix="/posts/" />
+                <data android:pathPrefix="/@" />
+                <data android:pathPrefix="/messages" />
+                <data android:pathPrefix="/invite/" />
+            </intent-filter>
         </activity>
 
         <!-- Keeps a voice chat going while the app isn't on screen. -->

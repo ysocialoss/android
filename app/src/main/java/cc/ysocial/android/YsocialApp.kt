@@ -204,6 +204,8 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
             authApi = AuthApi(httpClient, tokenStore),
             tokenStore = tokenStore,
             scope = scope,
+            setPersonalized = { feed.setPersonalized(it) },
+            waitlist = getSharedPreferences("waitlist", MODE_PRIVATE),
         )
         postInteractions = PostInteractions(
             api = posts,

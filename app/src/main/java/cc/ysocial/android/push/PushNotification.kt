@@ -18,6 +18,7 @@ import org.json.JSONObject
 import android.app.Notification
 import android.media.AudioAttributes
 import androidx.core.net.toUri
+import cc.ysocial.shared.api.InvitesApi
 
 /**
  * What the server sends for a notification. [path] is the page of the site it's about. With a
@@ -142,12 +143,15 @@ internal sealed interface OpenTarget {
     /** Null: the list of conversations. With [answer] the chat's call is joined too. */
     data class Messages(val conversationId: String?, val answer: Boolean = false) : OpenTarget
 
+    data class Invite(val code: String) : OpenTarget
+
     companion object {
         fun of(path: String): OpenTarget? {
             val parts = path.substringBefore('?').split('/').filter { it.isNotEmpty() }
             return when {
                 parts.size == 2 && parts[0] == "posts" -> Post(parts[1])
                 parts.size == 1 && parts[0].length > 1 && parts[0][0] == '@' -> Profile(parts[0].drop(1))
+                parts.size == 2 && parts[0] == "invite" -> InvitesApi.codeIn(parts[1])?.let(::Invite)
                 parts.firstOrNull() == "messages" -> Messages(parts.getOrNull(1), answer = path.substringAfter('?', "") == PushNotification.ANSWER)
                 else -> null
             }
