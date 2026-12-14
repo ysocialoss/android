@@ -41,6 +41,7 @@ class VoiceChatService : Service() {
         when (intent?.action) {
             ACTION_MUTE -> voiceChat.toggleMute()
             ACTION_LEAVE -> voiceChat.leave()
+            ACTION_STOP_SHARING -> voiceChat.stopSharing()
         }
         val session = voiceChat.session
         // Always first: the system stops an app that asked for this and didn't do it.
@@ -75,10 +76,7 @@ class VoiceChatService : Service() {
     }
 
     private fun notification(session: VoiceChatSession?): Notification {
-        NotificationManagerCompat.from(this).createNotificationChannel(
-            NotificationChannelCompat.Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_LOW).setName(getString(R.string.voice_chat)).build(),
-        )
-        val open = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        createChannel(this)
         val muted = session?.muted == true
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(LucideR.drawable.lucide_ic_audio_lines)
@@ -90,23 +88,49 @@ class VoiceChatService : Service() {
                     else -> getString(R.string.voice_chat_connecting)
                 },
             )
-            .setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE))
-            .addAction(0, getString(if (muted) R.string.voice_chat_unmute else R.string.voice_chat_mute), action(ACTION_MUTE))
-            .addAction(0, getString(R.string.voice_chat_leave), action(ACTION_LEAVE))
+            .setContentIntent(open(this))
+            .addAction(0, getString(if (muted) R.string.voice_chat_unmute else R.string.voice_chat_mute), action(this, ACTION_MUTE))
+            .addAction(0, getString(R.string.voice_chat_leave), action(this, ACTION_LEAVE))
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setOngoing(true)
             .setSilent(true)
             .build()
     }
 
-    private fun action(name: String): PendingIntent =
-        PendingIntent.getService(this, name.hashCode(), Intent(this, VoiceChatService::class.java).setAction(name), PendingIntent.FLAG_IMMUTABLE)
-
     companion object {
         private const val CHANNEL = "voice_chat"
         private const val NOTIFICATION = 71
         private const val ACTION_MUTE = "mute"
         private const val ACTION_LEAVE = "leave"
+        private const val ACTION_STOP_SHARING = "stop_sharing"
+        const val SHARE_NOTIFICATION = 72
+
+        private fun createChannel(context: Context) = NotificationManagerCompat.from(context).createNotificationChannel(
+            NotificationChannelCompat.Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_LOW).setName(context.getString(R.string.voice_chat)).build(),
+        )
+
+        private fun open(context: Context): PendingIntent = PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        private fun action(context: Context, name: String): PendingIntent =
+            PendingIntent.getService(context, name.hashCode(), Intent(context, VoiceChatService::class.java).setAction(name), PendingIntent.FLAG_IMMUTABLE)
+
+        /** Stays while the others see this screen. */
+        fun shareNotification(context: Context): Notification {
+            createChannel(context)
+            return NotificationCompat.Builder(context, CHANNEL)
+                .setSmallIcon(LucideR.drawable.lucide_ic_screen_share)
+                .setContentTitle(context.getString(R.string.screen_share_on))
+                .setContentIntent(open(context))
+                .addAction(0, context.getString(R.string.screen_share_stop), action(context, ACTION_STOP_SHARING))
+                .setOngoing(true)
+                .setSilent(true)
+                .build()
+        }
 
         /** Only from a visible app: that's when the microphone may be used in the background later. */
         fun start(context: Context) {

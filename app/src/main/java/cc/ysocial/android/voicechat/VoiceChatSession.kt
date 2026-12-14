@@ -47,6 +47,8 @@ data class VoiceChatPerson(
     val kickVoters: List<String>,
     val volume: Float,
     val mutedForMe: Boolean,
+    /** Shares their screen. */
+    val streaming: Boolean = false,
 )
 
 /** The voice chat this phone is in, or why it isn't anymore. */
@@ -58,6 +60,11 @@ data class VoiceChatSession(
     val deafened: Boolean = false,
     /** The host muted us: the microphone stays off until they undo it. */
     val hostMuted: Boolean = false,
+    /** The viewer shares their screen. */
+    val sharing: Boolean = false,
+    /** Whose screen the viewer watches. */
+    val watching: String? = null,
+    val streams: List<VoiceChatStream> = emptyList(),
     /** Why something went wrong, also while the chat goes on. */
     val error: String? = null,
 )

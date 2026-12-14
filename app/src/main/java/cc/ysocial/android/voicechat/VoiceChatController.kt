@@ -38,6 +38,18 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import cc.ysocial.android.ui.AppSounds
 import cc.ysocial.shared.dm.DmCallsApi
+import android.content.Intent
+import io.livekit.android.AudioOptions
+import io.livekit.android.LiveKitOverrides
+import io.livekit.android.renderer.TextureViewRenderer
+import io.livekit.android.room.participant.VideoTrackPublishDefaults
+import io.livekit.android.room.track.LocalVideoTrackOptions
+import io.livekit.android.room.track.VideoCaptureParameter
+import io.livekit.android.room.track.VideoEncoding
+import io.livekit.android.room.track.VideoPreset
+import io.livekit.android.room.track.VideoQuality
+import io.livekit.android.room.track.VideoTrack
+import io.livekit.android.room.track.screencapture.ScreenCaptureParams
 
 /**
  * The one voice chat this phone is in. It lives with the process, not with a screen, and
@@ -69,6 +81,23 @@ class VoiceChatController(
     private var job: Job? = null
     private var deafenJob: Job? = null
     private var micBeforeDeafen = false
+    private var watchingJob: Job? = null
+    private var streamLostJob: Job? = null
+
+    val devices = VoiceDevices(context)
+
+    var streamVolume by mutableStateOf(StreamVolume(prefs.getFloat("streams:level", 1f), prefs.getBoolean("streams:muted", false)))
+        private set
+
+    val shareQuality: ScreenShareQuality get() = ScreenShareQuality.of(prefs.getString("share:quality", null))
+
+    /** Whether the screen with everyone is open, which shows small previews of shared screens. */
+    var previewing = false
+        set(value) {
+            if (field == value) return
+            field = value
+            room?.let(::subscribe)
+        }
 
     fun isIn(postId: String): Boolean = session?.let { !it.target.isCall && it.target.postId == postId && it.status.active } == true
 
@@ -149,6 +178,67 @@ class VoiceChatController(
         heard()
     }
 
+    fun changeStreamVolume(volume: StreamVolume) {
+        streamVolume = volume
+        prefs.edit {
+            putFloat("streams:level", volume.level)
+            putBoolean("streams:muted", volume.muted)
+        }
+        heard()
+    }
+
+    /** Watches someone's screen, or nobody's anymore. */
+    fun watch(ownerId: String?) {
+        if (session?.watching == ownerId) return
+        streamLostJob?.cancel()
+        change { it.copy(watching = ownerId) }
+        room?.let(::subscribe)
+        heard()
+        sendWatching()
+    }
+
+    /** Shows the others this screen, as allowed by the system's own question ([permission]). */
+    fun share(permission: Intent, quality: ScreenShareQuality) {
+        val room = room ?: return
+        prefs.edit { putString("share:quality", quality.name) }
+        scope.launch {
+            val screen = context.resources.displayMetrics
+            val (long, short) = captureSize(screen.widthPixels, screen.heightPixels, quality)
+            room.screenShareTrackCaptureDefaults =
+                LocalVideoTrackOptions(isScreencast = true, captureParams = VideoCaptureParameter(long, short, quality.fps))
+            room.screenShareTrackPublishDefaults = VideoTrackPublishDefaults(
+                videoEncoding = VideoEncoding(quality.bitrate, quality.fps),
+                simulcast = quality.hasPreview,
+                simulcastLayers = listOf(PreviewLayer),
+            )
+            val shared = try {
+                room.localParticipant.setScreenShareEnabled(
+                    true,
+                    ScreenCaptureParams(permission, VoiceChatService.SHARE_NOTIFICATION, VoiceChatService.shareNotification(context)) {
+                        scope.launch { sync() }
+                    },
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
+            change { it.copy(error = if (shared) null else context.getString(R.string.screen_share_failed)) }
+            sync()
+        }
+    }
+
+    fun stopSharing() {
+        val room = room ?: return
+        scope.launch {
+            runCatching { room.localParticipant.setScreenShareEnabled(false) }
+            sync()
+        }
+    }
+
+    /** Gets a view ready to draw shared screens. */
+    fun prepare(view: TextureViewRenderer): Boolean = room?.let { runCatching { it.initVideoRenderer(view) }.isSuccess } == true
+
     /** For the host. */
     fun end() = act {
         api.end(it)
@@ -218,18 +308,21 @@ class VoiceChatController(
         val next = LiveKit.create(
             context,
             RoomOptions(audioTrackPublishDefaults = AudioTrackPublishDefaults(audioBitrate = AudioPresets.SPEECH.maxBitrate)),
+            LiveKitOverrides(audioOptions = AudioOptions(audioDeviceModule = devices.createModule())),
         )
         room = next
+        devices.attach(next)
         val gone = CompletableDeferred<Gone>()
         val events = launch(start = CoroutineStart.UNDISPATCHED) {
             next.events.collect { event -> onEvent(next, event, gone) }
         }
         try {
-            // Nothing is heard before it's subscribed to: shared screens aren't shown here.
+            // Nothing is heard before it's subscribed to: shared screens only are when someone looks.
             next.connect(ticket.url, ticket.token, ConnectOptions(autoSubscribe = false))
             subscribe(next)
             change { it.copy(status = VoiceChatStatus.Live) }
             onLive()
+            if (session?.watching != null) sendWatching()
             if (first) AppSounds.play(context, R.raw.call_join, AppSounds.Call)
             val now = session
             if (now?.deafened == true) sendDeafened() else if (next.localParticipant.permissions?.canPublish != false) setMicrophone(next, true)
@@ -274,6 +367,12 @@ class VoiceChatController(
                 subscribe(from)
                 // Coming back makes a new participant, without what the server said about this one.
                 if (session?.deafened == true) sendDeafened()
+                if (session?.watching != null) sendWatching()
+                sync()
+            }
+            is RoomEvent.TrackUnpublished -> {
+                // Also how a change of quality looks, so sync() waits a moment.
+                subscribe(from)
                 sync()
             }
             is RoomEvent.TrackPublished -> {
@@ -300,10 +399,21 @@ class VoiceChatController(
     }
 
     private fun subscribe(room: Room) {
+        val watching = session?.watching
+        var previews = 0
         for (participant in room.remoteParticipants.values) {
+            val watched = participant.identity?.value == watching
             for (publication in participant.trackPublications.values) {
-                if (publication.source == Track.Source.MICROPHONE && publication is RemoteTrackPublication && !publication.subscribed) {
-                    publication.setSubscribed(true)
+                if (publication !is RemoteTrackPublication) continue
+                val wanted = when (publication.source) {
+                    Track.Source.MICROPHONE -> true
+                    Track.Source.SCREEN_SHARE -> watched || previewing && previews++ < MAX_PREVIEWS
+                    Track.Source.SCREEN_SHARE_AUDIO -> watched
+                    else -> false
+                }
+                if (publication.isDesired != wanted) publication.setSubscribed(wanted)
+                if (wanted && publication.source == Track.Source.SCREEN_SHARE) {
+                    publication.setVideoQuality(if (watched) VideoQuality.HIGH else VideoQuality.LOW)
                 }
             }
         }
@@ -358,6 +468,23 @@ class VoiceChatController(
         }
     }
 
+    /** Tells the others whose screen we watch; the newest wins. */
+    private fun sendWatching() {
+        val now = session ?: return
+        watchingJob?.cancel()
+        watchingJob = scope.launch {
+            repeat(3) { attempt ->
+                try {
+                    val chat = now.target.conversationId
+                    val ids = listOfNotNull(now.watching)
+                    return@launch if (chat == null) api.setWatching(now.target.postId, ids) else calls.setWatching(chat, ids)
+                } catch (_: ApiError) {
+                    delay(1000L * (attempt + 1))
+                }
+            }
+        }
+    }
+
     private fun mutedForMe(id: String) = prefs.getBoolean("muted:$id", false)
 
     /** Sets how loud everyone is, then shows it. */
@@ -365,7 +492,10 @@ class VoiceChatController(
         val silent = session?.deafened == true
         for ((identity, participant) in room?.remoteParticipants.orEmpty()) {
             val volume = if (silent || mutedForMe(identity.value)) 0f else prefs.getFloat("volume:${identity.value}", 1f)
-            for (publication in participant.trackPublications.values) (publication.track as? RemoteAudioTrack)?.setVolume(volume.toDouble())
+            for (publication in participant.trackPublications.values) {
+                val level = if (publication.source == Track.Source.SCREEN_SHARE_AUDIO) volume * streamVolume.heard else volume
+                (publication.track as? RemoteAudioTrack)?.setVolume(level.toDouble())
+            }
         }
         sync()
     }
@@ -393,10 +523,36 @@ class VoiceChatController(
                 kickVoters = parseVoters(participant.attributes["kickVotes"]).filter { it in present },
                 volume = prefs.getFloat("volume:$id", 1f),
                 mutedForMe = mutedForMe(id),
+                streaming = participant.getTrackPublication(Track.Source.SCREEN_SHARE) != null,
             )
+        }
+        val streams = everyone.mapNotNull { participant ->
+            val publication = participant.getTrackPublication(Track.Source.SCREEN_SHARE) ?: return@mapNotNull null
+            val owner = people.find { it.id == participant.identity?.value } ?: return@mapNotNull null
+            VoiceChatStream(
+                ownerId = owner.id,
+                ownerName = owner.name,
+                local = owner.local,
+                hasAudio = participant.getTrackPublication(Track.Source.SCREEN_SHARE_AUDIO) != null,
+                watchers = room.remoteParticipants.values
+                    .filter { owner.id in parseWatching(it.attributes["watching"]) }
+                    .mapNotNull { watcher -> people.find { it.id == watcher.identity?.value }?.name },
+                track = publication.track as? VideoTrack,
+            )
+        }
+        if (now.watching == null || streams.any { it.ownerId == now.watching }) {
+            streamLostJob?.cancel()
+            streamLostJob = null
+        } else if (streamLostJob?.isActive != true) {
+            streamLostJob = scope.launch {
+                delay(STREAM_RETURNS_MS)
+                watch(null)
+            }
         }
         change {
             it.copy(
+                streams = streams,
+                sharing = local.getTrackPublication(Track.Source.SCREEN_SHARE) != null,
                 people = people,
                 muted = !local.isMicrophoneEnabled,
                 hostMuted = local.attributes["hostMuted"] == "1" || local.permissions?.canPublish == false,
@@ -411,10 +567,12 @@ class VoiceChatController(
     /** Ends the connection, if there is one. */
     private fun drop() {
         deafenJob?.cancel()
+        watchingJob?.cancel()
         val before = room ?: return
         room = null
         before.disconnect()
         before.release()
+        devices.detach()
     }
 
     private fun finish(status: VoiceChatStatus, error: String?) {
@@ -425,6 +583,16 @@ class VoiceChatController(
 
     companion object {
         const val MAX_VOLUME = 4f
+        private const val MAX_PREVIEWS = 6
+
+        /** How long a watched screen may be gone, as when its quality is changed or the connection is. */
+        private const val STREAM_RETURNS_MS = 5_000L
+
+        /** What those get who only see the preview. */
+        private val PreviewLayer = object : VideoPreset {
+            override val capture = VideoCaptureParameter(640, 360, 3)
+            override val encoding = VideoEncoding(200_000, 3)
+        }
         private const val MAX_RETURNS = 6
         private const val TICKET_RETRIES = 3
         private val busyStatuses = setOf(408, 409, 425, 429, 500, 502, 503, 504)

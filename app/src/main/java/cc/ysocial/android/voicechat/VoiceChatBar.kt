@@ -84,6 +84,7 @@ import com.composables.icons.lucide.R as LucideR
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
+import androidx.compose.material3.HorizontalDivider
 
 /** The voice chat the viewer is in, for posts to join and leave. Null in previews. */
 val LocalVoiceChat = staticCompositionLocalOf<VoiceChatController?> { null }
@@ -141,6 +142,7 @@ fun VoiceChatHost(controller: VoiceChatController, viewerId: String?, onOpenProf
             onDismiss = { peopleOpen = false },
         )
     }
+    if (session != null) StreamViewer(session, controller)
 }
 
 @Composable
@@ -182,13 +184,17 @@ private fun VoiceChatBar(session: VoiceChatSession, controller: VoiceChatControl
                         }
                     }
                     Column(Modifier.weight(1f)) {
-                        Text(
-                            session.target.title.ifBlank { stringResource(R.string.voice_chat) },
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                session.target.title.ifBlank { stringResource(R.string.voice_chat) },
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (session.streams.isNotEmpty()) LiveBadge()
+                        }
                         Text(
                             statusLine(session),
                             style = MaterialTheme.typography.bodySmall,
@@ -301,6 +307,8 @@ private fun VoiceChatPeople(
 ) {
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     var ending by remember { mutableStateOf(false) }
+    var goingLive by rememberSaveable { mutableStateOf(false) }
+    var devicesOpen by rememberSaveable { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp).padding(bottom = 24.dp)) {
             Text(
@@ -320,6 +328,7 @@ private fun VoiceChatPeople(
             session.error?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 12.dp))
             }
+            StreamCards(session, controller)
             session.people.forEach { person ->
                 key(person.id) {
                     PersonRow(person, session) { open = if (open == person.id) null else person.id }
@@ -328,6 +337,26 @@ private fun VoiceChatPeople(
                     }
                 }
             }
+            HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+            val live = session.status == VoiceChatStatus.Live
+            if (session.sharing) {
+                ControlRow(LucideR.drawable.lucide_ic_screen_share_off, stringResource(R.string.screen_share_stop), destructive = true, onClick = controller::stopSharing)
+            } else {
+                ControlRow(
+                    icon = LucideR.drawable.lucide_ic_screen_share,
+                    label = stringResource(R.string.screen_share),
+                    hint = if (session.hostMuted) stringResource(R.string.screen_share_host_muted) else null,
+                    enabled = live && !session.hostMuted,
+                    onClick = { goingLive = true },
+                )
+            }
+            ControlRow(
+                icon = LucideR.drawable.lucide_ic_headset,
+                label = stringResource(R.string.voice_devices),
+                hint = controller.devices.speaker?.let { speakerName(it) },
+                enabled = live,
+                onClick = { devicesOpen = true },
+            )
             if (host) {
                 Button(
                     onClick = { ending = true },
@@ -340,6 +369,8 @@ private fun VoiceChatPeople(
             }
         }
     }
+    if (goingLive) GoLiveSheet(controller) { goingLive = false }
+    if (devicesOpen) DevicesSheet(controller.devices) { devicesOpen = false }
     if (ending) {
         AlertDialog(
             onDismissRequest = { ending = false },
@@ -397,6 +428,7 @@ private fun PersonRow(person: VoiceChatPerson, session: VoiceChatSession, onClic
                 maxLines = 1,
             )
         }
+        if (person.streaming) LiveBadge()
         if (person.mutedForMe) Badge(LucideR.drawable.lucide_ic_volume_x, R.string.voice_chat_badge_muted_for_you)
         if (person.deafened) Badge(LucideR.drawable.lucide_ic_headphone_off, R.string.voice_chat_badge_deafened)
         if (person.hostMuted) {

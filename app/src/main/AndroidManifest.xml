@@ -17,9 +17,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-    <!-- LiveKit's, for video and shared screens, which the app doesn't have. -->
+    <!-- Sharing the screen in a voice chat. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <!-- LiveKit's, for cameras, which voice chats don't have. -->
     <uses-permission android:name="android.permission.CAMERA" tools:node="remove" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" tools:node="remove" />
 
     <!-- Lets the sign-in step find a browser that supports Custom Tabs (Android 11+ visibility). -->
     <queries>
@@ -66,9 +67,11 @@
             android:name=".voicechat.VoiceChatService"
             android:exported="false"
             android:foregroundServiceType="microphone|mediaPlayback" />
+        <!-- Runs while the screen is shared, which the system asks for. -->
         <service
             android:name="io.livekit.android.room.track.screencapture.ScreenCaptureService"
-            tools:node="remove" />
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
 
         <!-- Gets this phone's push notifications. -->
         <service
