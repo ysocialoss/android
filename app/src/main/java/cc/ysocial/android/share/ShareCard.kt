@@ -595,7 +595,7 @@ private fun CardScope.Attachment(fit: Fit) {
             ) {
                 val who = quoted.author.displayName.ifBlank { quoted.author.handle }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    if (style != ShareStyle.Quote) Avatar(who, null, 6.4f)
+                    if (style != ShareStyle.Quote) Avatar(who, LocalPostMedia.current?.resolve(quoted.author.avatarUrl), 6.4f)
                     Column {
                         OneLine(who, text(3.2f, 650, 1.15f, tracking = -0.01f), palette.cardFg)
                         OneLine("@" + quoted.author.handle, text(3f, leading = 1.15f), palette.cardMuted)
