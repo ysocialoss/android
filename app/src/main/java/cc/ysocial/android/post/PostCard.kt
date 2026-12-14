@@ -26,6 +26,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cc.ysocial.android.R
+import cc.ysocial.android.post.menu.LocalPostMenu
+import cc.ysocial.android.post.menu.PinnedHeader
+import cc.ysocial.android.post.menu.PostMenuButton
 import cc.ysocial.android.ui.components.UserAvatar
 
 internal val AvatarSize = 36.dp
@@ -38,7 +41,8 @@ internal val ActionPadding = 6.dp
  * One post: 36dp avatar, name · @handle · time, text and
  * attachments, then like / reply / repost counts. [connectFromPrev] and [connectToNext] draw the
  * thread line that joins a reply to the post above it. [showReplyContext] adds "Replying to
- * @handle" to replies, for lists that don't show the parent above them.
+ * @handle" to replies, for lists that don't show the parent above them. [onProfile] is for the Posts
+ * tab of a profile: the pinned post says so, and the viewer's own can be pinned.
  */
 @Composable
 fun PostCard(
@@ -48,7 +52,11 @@ fun PostCard(
     connectFromPrev: Boolean = false,
     connectToNext: Boolean = false,
     showReplyContext: Boolean = true,
+    onProfile: Boolean = false,
 ) {
+    // Edited, saved or pinned since the list loaded it.
+    @Suppress("NAME_SHADOWING")
+    val post = LocalPostMenu.current?.current(post) ?: post
     val lineColor = MaterialTheme.colorScheme.outlineVariant
     val openPost = LocalOpenPost.current
     Column(
@@ -70,37 +78,40 @@ fun PostCard(
             }
             .padding(start = 16.dp, end = 16.dp, top = CardPadding, bottom = CardPadding - ActionPadding),
     ) {
-        if (repostedBy != null) RepostHeader(by = repostedBy)
+        if (repostedBy != null) RepostHeader(by = repostedBy) else if (onProfile && post.pinned) PinnedHeader()
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val openProfile = LocalOpenProfile.current
             val toProfile = if (openProfile != null) Modifier.clickable { openProfile(post.author.handle) } else Modifier
             UserAvatar(url = post.author.avatarUrl, modifier = Modifier.size(AvatarSize).then(toProfile))
             Column(modifier = Modifier.weight(1f)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = post.author.displayName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.alignByBaseline().weight(1f, fill = false).then(toProfile),
-                    )
-                    Text(
-                        text = "@${post.author.handle}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.alignByBaseline().weight(1f, fill = false),
-                    )
-                    Text(
-                        text = timeAgo(post.createdAt),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        modifier = Modifier.alignByBaseline(),
-                    )
-                    if (post.editedAt != null && !post.pending) EditedButton(post.id, Modifier.align(Alignment.CenterVertically))
+                Row {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = post.author.displayName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.alignByBaseline().weight(1f, fill = false).then(toProfile),
+                        )
+                        Text(
+                            text = "@${post.author.handle}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.alignByBaseline().weight(1f, fill = false),
+                        )
+                        Text(
+                            text = timeAgo(post.createdAt),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            modifier = Modifier.alignByBaseline(),
+                        )
+                        if (post.editedAt != null && !post.pending) EditedButton(post.id, Modifier.align(Alignment.CenterVertically))
+                    }
+                    PostMenuButton(post, canPin = onProfile, modifier = Modifier.padding(start = 8.dp))
                 }
                 if (showReplyContext) post.replyTo?.let { ReplyContext(it.handle) }
                 PostBody(post = post, textStyle = PostTextStyle, modifier = Modifier.padding(top = 4.dp))

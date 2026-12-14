@@ -15,6 +15,7 @@ import cc.ysocial.android.post.PostAuthor
 import cc.ysocial.android.post.toAuthor
 import cc.ysocial.android.post.toPost
 import cc.ysocial.android.post.LocalOpenProfile
+import cc.ysocial.android.post.menu.LocalPostMenu
 import cc.ysocial.shared.api.ProfilesApi
 import cc.ysocial.shared.contract.ConnectionList
 import cc.ysocial.shared.contract.ProfilePage
@@ -32,23 +33,30 @@ fun AccountProfileScreen(
     api: ProfilesApi,
     onSettingsClick: () -> Unit,
     onChangelogClick: () -> Unit = {},
+    onSavedPostsClick: () -> Unit = {},
     cache: MutableMap<String, ProfilePage> = remember { HashMap() },
 ) {
     var attempt by remember { mutableIntStateOf(0) }
     var page by remember(account.handle) { mutableStateOf(cache[account.handle]) }
     var error by remember(account.handle) { mutableStateOf<ApiError?>(null) }
+    val menu = LocalPostMenu.current
     LaunchedEffect(account.handle, attempt) {
         error = null
         try {
-            page = api.profile(account.handle).also { cache[account.handle] = it }
+            val since = System.nanoTime()
+            page = api.profile(account.handle).also {
+                cache[account.handle] = it
+                menu?.onLoaded(it.toFeed().posts, since)
+            }
         } catch (failure: ApiError) {
             error = failure
         }
     }
 
-    // Following from the followers drawer changes only the counts: refresh those, keeping the
+    // Following from the followers drawer, or deleting a post, changes only the counts: refresh those, keeping the
     // tabs and any further pages already loaded.
     var headerRefresh by remember(account.handle) { mutableIntStateOf(0) }
+    LaunchedEffect(account.handle, menu) { menu?.deletions?.collect { headerRefresh++ } }
     LaunchedEffect(account.handle, headerRefresh) {
         if (headerRefresh == 0) return@LaunchedEffect
         try {
@@ -85,6 +93,7 @@ fun AccountProfileScreen(
         onFollowingClick = { sheet = ConnectionList.Following },
         onSettingsClick = onSettingsClick,
         onChangelogClick = onChangelogClick,
+        onSavedPostsClick = onSavedPostsClick,
         loading = loaded == null && error == null,
         errorMessage = failed?.let { "${stringResource(R.string.profile_load_failed)} (${it.traceCode})" },
         onRetry = { attempt++ },
@@ -104,9 +113,10 @@ fun AccountProfileScreen(
 }
 
 internal fun ProfilePage.toFeed(): ProfileFeed {
-    val owner = PostAuthor(displayName = profile.displayName, handle = profile.handle, avatarUrl = profile.avatarUrl)
+    val owner = PostAuthor(displayName = profile.displayName, handle = profile.handle, avatarUrl = profile.avatarUrl, id = profile.id)
     return ProfileFeed(
-        posts = posts.map { it.toPost() },
+        // The pinned post may be older than the first page, or also be on it.
+        posts = (listOfNotNull(pinnedPost) + posts).distinctBy { it.id }.map { it.toPost() },
         replies = replies.map { ReplyThread(parent = it.parent?.toPost(), reply = it.post.toPost()) },
         reposts = reposts.map { post -> Repost(post = post.toPost(), by = repostedBy[post.id]?.by?.toAuthor() ?: owner) },
     )

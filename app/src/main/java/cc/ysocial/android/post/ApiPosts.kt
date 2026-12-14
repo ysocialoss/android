@@ -14,9 +14,12 @@ fun ApiPost.toPost() = Post(
     reposts = reposts,
     liked = liked,
     reposted = reposted,
+    saved = saved,
+    pinned = pinned,
     parentId = parentId,
     replyTo = replyTo,
     editedAt = editedAtMillis,
+    editExpiresAt = editExpiresAtMillis,
     mentions = mentions,
     topics = topics,
     attachments = PostAttachments(
@@ -30,4 +33,4 @@ fun ApiPost.toPost() = Post(
     ),
 )
 
-fun User.toAuthor() = PostAuthor(displayName = displayName, handle = handle, avatarUrl = avatarUrl)
+fun User.toAuthor() = PostAuthor(displayName = displayName, handle = handle, avatarUrl = avatarUrl, id = id)

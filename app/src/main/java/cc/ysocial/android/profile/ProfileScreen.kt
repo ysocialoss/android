@@ -51,6 +51,7 @@ import cc.ysocial.android.share.LocalShare
 import cc.ysocial.android.share.ShareTarget
 import cc.ysocial.android.navigation.LocalFloatingNavPadding
 import cc.ysocial.android.post.PostCard
+import cc.ysocial.android.post.menu.LocalPostMenu
 import cc.ysocial.android.ui.components.UserAvatar
 import cc.ysocial.android.ui.components.ProfileDivider
 import cc.ysocial.android.ui.theme.YsocialTheme
@@ -82,6 +83,7 @@ fun ProfileScreen(
     onEditProfileClick: () -> Unit = {},
     onChangelogClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
+    onSavedPostsClick: () -> Unit = {},
     /** The tabs are still loading; the header shows what's already known. */
     loading: Boolean = false,
     /** Why the tabs couldn't be loaded, shown with a retry button instead of them. */
@@ -105,6 +107,7 @@ fun ProfileScreen(
     val tab = ProfileTab.entries[selected]
     val position by animateFloatAsState(selected.toFloat(), TabSlide, label = "tab")
     val list = rememberLazyListState()
+    val shownFeed = LocalPostMenu.current?.current(feed) ?: feed
     val showTab = !loading && errorMessage == null && notice == null
     LaunchedEffect(list, tab, paging, showTab) {
         if (paging == null || !showTab) return@LaunchedEffect
@@ -167,6 +170,12 @@ fun ProfileScreen(
                             Icon(
                                 painter = painterResource(LucideR.drawable.lucide_ic_pen),
                                 contentDescription = stringResource(R.string.edit_profile),
+                            )
+                        }
+                        IconButton(onClick = onSavedPostsClick) {
+                            Icon(
+                                painter = painterResource(LucideR.drawable.lucide_ic_bookmark),
+                                contentDescription = stringResource(R.string.saved_posts),
                             )
                         }
                         IconButton(onClick = onChangelogClick) {
@@ -303,7 +312,7 @@ fun ProfileScreen(
                     modifier = Modifier.padding(16.dp),
                 )
             }
-            else -> profileTab(tab, feed, paging)
+            else -> profileTab(tab, shownFeed, paging)
         }
     }
 }
@@ -316,7 +325,7 @@ private fun LazyListScope.profileTab(tab: ProfileTab, feed: ProfileFeed, paging:
     when (tab) {
         ProfileTab.Posts -> items(feed.posts, key = { "post-${it.id}" }) { post ->
             Column {
-                PostCard(post = post)
+                PostCard(post = post, onProfile = true)
                 ProfileDivider()
             }
         }

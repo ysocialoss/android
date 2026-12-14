@@ -55,6 +55,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.times
 import cc.ysocial.android.R
+import cc.ysocial.android.post.menu.LocalPostMenu
+import cc.ysocial.android.post.menu.PostMenuButton
 import cc.ysocial.android.ui.components.UserAvatar
 import cc.ysocial.shared.api.PostsApi
 import cc.ysocial.shared.network.ApiError
@@ -86,6 +88,14 @@ private fun LoadedThread.withReply(reply: Post): LoadedThread {
     var end = parent + 1
     while (end < replies.size && replies[end].second > depth) end++
     return copy(replies = replies.take(end) + (reply to depth + 1) + replies.drop(end))
+}
+
+/** The thread without the [deleted] replies and everything below them. */
+private fun LoadedThread.without(deleted: Set<String>): LoadedThread {
+    if (deleted.isEmpty()) return this
+    val gone = deleted.toHashSet()
+    // Parents come before their replies.
+    return copy(replies = replies.filterNot { (reply, _) -> (reply.id in gone || reply.parentId in gone).also { if (it) gone += reply.id } })
 }
 
 /** Deeper replies than this get a "continue" link instead of more indentation. */
@@ -148,6 +158,12 @@ fun PostScreen(
     LaunchedEffect(postId, interactions) {
         interactions?.replies?.collect { reply -> thread = thread?.withReply(reply) }
     }
+    // Deleting a post takes its replies with it: leave when this one is gone, else catch up the counts.
+    val menu = LocalPostMenu.current
+    val deleted = menu?.deleted.orEmpty()
+    val gone = thread?.let { it.post.id in deleted || it.ancestors.any { above -> above.id in deleted } } == true
+    LaunchedEffect(gone) { if (gone) onBack() }
+    LaunchedEffect(postId, menu) { menu?.deletions?.collect { load() } }
     BackHandler(onBack = onBack)
 
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -165,8 +181,10 @@ fun PostScreen(
                 loaded != null -> Column(Modifier.fillMaxSize()) {
                     // Replies still being sent show (dimmed) where they'll end up.
                     val outgoing = interactions?.outgoingReplies.orEmpty()
-                    val shown = remember(loaded, outgoing) { outgoing.fold(loaded) { acc, reply -> acc.withReply(reply) } }
-                    val target = loaded.replies.firstOrNull { it.first.id == replyTargetId }?.first ?: loaded.post
+                    val shown = remember(loaded, outgoing, deleted) {
+                        outgoing.fold(loaded.without(deleted)) { acc, reply -> acc.withReply(reply) }
+                    }
+                    val target = shown.replies.firstOrNull { it.first.id == replyTargetId }?.first ?: loaded.post
                     CompositionLocalProvider(
                         LocalReplyHandler provides { post ->
                             replyTargetId = post.id.takeIf { it != loaded.post.id }
@@ -316,6 +334,9 @@ private fun Modifier.nestingGuides(depth: Int): Modifier {
 /** The post the view is about: larger text and its full date. */
 @Composable
 private fun FocusedPost(post: Post, connectFromPrev: Boolean) {
+    // Edited or saved since the thread was loaded.
+    @Suppress("NAME_SHADOWING")
+    val post = LocalPostMenu.current?.current(post) ?: post
     val lineColor = MaterialTheme.colorScheme.outlineVariant
     Column(
         modifier = Modifier
@@ -329,13 +350,10 @@ private fun FocusedPost(post: Post, connectFromPrev: Boolean) {
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp - ActionPadding),
     ) {
         val openProfile = LocalOpenProfile.current
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = if (openProfile != null) Modifier.clickable { openProfile(post.author.handle) } else Modifier,
-        ) {
-            UserAvatar(post.author.avatarUrl, Modifier.size(44.dp))
-            Column {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            val toProfile = if (openProfile != null) Modifier.clickable { openProfile(post.author.handle) } else Modifier
+            UserAvatar(post.author.avatarUrl, Modifier.size(44.dp).then(toProfile))
+            Column(Modifier.weight(1f).then(toProfile)) {
                 Text(
                     post.author.displayName,
                     style = MaterialTheme.typography.bodyLarge,
@@ -345,6 +363,7 @@ private fun FocusedPost(post: Post, connectFromPrev: Boolean) {
                 )
                 Text("@" + post.author.handle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            PostMenuButton(post)
         }
         PostBody(post = post, textStyle = FocusedPostTextStyle, modifier = Modifier.padding(top = 12.dp))
         Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {

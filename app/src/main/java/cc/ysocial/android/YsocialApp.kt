@@ -17,6 +17,7 @@ import cc.ysocial.android.post.PostAudioPlayer
 import cc.ysocial.android.post.PostAuthor
 import cc.ysocial.android.post.PostInteractions
 import cc.ysocial.android.post.PostMedia
+import cc.ysocial.android.post.menu.PostMenuController
 import cc.ysocial.android.realtime.RealtimeController
 import cc.ysocial.shared.api.AuthApi
 import cc.ysocial.shared.api.BuildChangelogApi
@@ -27,6 +28,7 @@ import cc.ysocial.shared.api.PostsApi
 import cc.ysocial.shared.api.FeedApi
 import cc.ysocial.shared.api.GifsApi
 import cc.ysocial.shared.api.ProfilesApi
+import cc.ysocial.shared.api.ReportsApi
 import cc.ysocial.shared.api.SongsApi
 import cc.ysocial.shared.network.HttpClientFactory
 import cc.ysocial.shared.network.SessionAuth
@@ -83,6 +85,10 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
     lateinit var composers: PostComposers
         private set
 
+    /** The menu on posts: edit, delete, pin, save and report. */
+    lateinit var postMenu: PostMenuController
+        private set
+
     /** Media and link previews for post attachments, and the player for their audio. */
     lateinit var postMedia: PostMedia
         private set
@@ -122,7 +128,7 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
             approved = { (session.state as? AuthState.Active)?.session?.pendingApproval != true },
             viewer = {
                 (session.state as? AuthState.Active)?.session?.user?.let {
-                    PostAuthor(displayName = it.displayName, handle = it.handle, avatarUrl = it.avatarUrl)
+                    PostAuthor(displayName = it.displayName, handle = it.handle, avatarUrl = it.avatarUrl, id = it.id)
                 }
             },
         )
@@ -132,6 +138,7 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
             scope = scope,
             canPost = { postInteractions.canReply },
         )
+        postMenu = PostMenuController(posts, ReportsApi(httpClient), postInteractions, scope, newComposer = composers::edit)
         dm = DmController(
             api = DmApi(httpClient),
             trust = DmTrust(KeystoreDmStore(this)),

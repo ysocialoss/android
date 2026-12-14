@@ -34,6 +34,10 @@ import cc.ysocial.android.post.PostInteractions
 import cc.ysocial.android.post.LocalOpenPost
 import cc.ysocial.android.post.LocalPostMedia
 import cc.ysocial.android.post.PostScreen
+import cc.ysocial.android.post.SavedPostsOverlay
+import cc.ysocial.android.post.menu.LocalPostMenu
+import cc.ysocial.android.post.menu.PostMenuController
+import cc.ysocial.android.post.menu.PostMenuHost
 import cc.ysocial.android.post.LocalReplyHandler
 import cc.ysocial.android.post.Post
 import cc.ysocial.shared.api.PostsApi
@@ -110,6 +114,7 @@ class MainActivity : ComponentActivity() {
                             dm = app.dm,
                             posts = app.posts,
                             composers = app.composers,
+                            postMenu = app.postMenu,
                             appearance = appearance,
                             changelog = app.changelog,
                         )
@@ -146,6 +151,7 @@ private fun AuthGate(
     dm: DmController,
     posts: PostsApi,
     composers: PostComposers,
+    postMenu: PostMenuController,
     appearance: AppearanceSettings,
     changelog: ChangelogController,
 ) {
@@ -207,7 +213,12 @@ private fun AuthGate(
     // The plus button's composer. What's in it outlives closing it, until it's posted or discarded.
     var newPostOpen by rememberSaveable { mutableStateOf(false) }
     val composerViewer = if (active != null) active.user.id else null
-    LaunchedEffect(composerViewer, viewerKnown) { if (viewerKnown) composers.viewerChanged(composerViewer) }
+    LaunchedEffect(composerViewer, viewerKnown) {
+        if (viewerKnown) {
+            composers.viewerChanged(composerViewer)
+            postMenu.viewerChanged(composerViewer)
+        }
+    }
     // The repost menu's "Quote" opens a composer for a quote of that post.
     val quotePost: (Post) -> Unit = { post ->
         if (!interactions.canReply) interactions.promptForAccess() else composers.startQuote(post)
@@ -217,6 +228,8 @@ private fun AuthGate(
     val share: (ShareTarget) -> Unit = { sharing = it }
     // The full changelog, from the profile's megaphone button.
     var changelogOpen by rememberSaveable { mutableStateOf(false) }
+    // Saved posts, from the profile's bookmark button.
+    var savedOpen by rememberSaveable { mutableStateOf(false) }
     // "What's new" waits until nothing else asks for the screen: not while signing in, onboarding
     // or accepting new terms. Checked again on every return to the app, e.g. if it was offline.
     val readyForWhatsNew = state is AuthState.SignedOut || (state is AuthState.Active && state.session.termsCurrent != false)
@@ -234,6 +247,7 @@ private fun AuthGate(
             LocalReplyHandler provides replyTo,
             LocalQuoteHandler provides quotePost,
             LocalShare provides share,
+            LocalPostMenu provides postMenu,
         ) {
             MainScreen(
                 appearance = appearance,
@@ -255,6 +269,7 @@ private fun AuthGate(
                             api = profiles,
                             onSettingsClick = openSettings,
                             onChangelogClick = { changelogOpen = true },
+                            onSavedPostsClick = { if (interactions.canReply) savedOpen = true else interactions.promptForAccess() },
                             cache = profileCache,
                         )
                     } else {
@@ -275,6 +290,7 @@ private fun AuthGate(
             LocalReplyHandler provides replyTo,
             LocalQuoteHandler provides quotePost,
             LocalShare provides share,
+            LocalPostMenu provides postMenu,
         ) {
             // An open chat covers the tabs; posts and profiles opened from it go on top.
             val dmSession = dm.session
@@ -293,6 +309,8 @@ private fun AuthGate(
                     onTyping = realtime::typing,
                 )
             }
+            // Posts and profiles opened from the saved posts go on top of them.
+            SavedPostsOverlay(visible = savedOpen && active != null, api = posts, onClose = { savedOpen = false })
             // Keyed by position, so each stacked view keeps its own scroll and loaded thread.
             postStack.forEachIndexed { index, entry ->
                 key(index, entry) {
@@ -321,6 +339,7 @@ private fun AuthGate(
                     }
                 }
             }
+            PostMenuHost(postMenu, avatarUrl = account?.avatarUrl)
         }
         ChangelogOverlay(
             visible = changelogOpen,

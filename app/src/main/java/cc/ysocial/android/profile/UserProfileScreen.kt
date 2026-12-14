@@ -20,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import cc.ysocial.android.R
 import cc.ysocial.android.post.LocalOpenProfile
 import cc.ysocial.android.post.LocalPostInteractions
+import cc.ysocial.android.post.menu.LocalPostMenu
 import cc.ysocial.shared.api.ProfilesApi
 import cc.ysocial.shared.contract.ConnectionList
 import cc.ysocial.shared.contract.ProfilePage
@@ -47,10 +48,15 @@ fun UserProfileScreen(
     var attempt by remember { mutableIntStateOf(0) }
     var page by remember(key) { mutableStateOf(cache[key]) }
     var error by remember(key) { mutableStateOf<ApiError?>(null) }
+    val menu = LocalPostMenu.current
     LaunchedEffect(key, attempt) {
         error = null
         try {
-            page = api.profile(handle).also { cache[key] = it }
+            val since = System.nanoTime()
+            page = api.profile(handle).also {
+                cache[key] = it
+                menu?.onLoaded(it.toFeed().posts, since)
+            }
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (failure: ApiError) {
@@ -93,9 +99,10 @@ fun UserProfileScreen(
         }
     }
 
-    // Following from the followers drawer changes only the counts: refresh those, keeping the
+    // Following from the followers drawer, or deleting a post, changes only the counts: refresh those, keeping the
     // tabs and any further pages already loaded.
     var headerRefresh by remember(key) { mutableIntStateOf(0) }
+    LaunchedEffect(key, menu) { menu?.deletions?.collect { headerRefresh++ } }
     LaunchedEffect(key, headerRefresh) {
         if (headerRefresh == 0) return@LaunchedEffect
         try {

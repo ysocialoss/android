@@ -10,7 +10,13 @@ import cc.ysocial.shared.contract.PostVoice
 import cc.ysocial.shared.contract.PostVoiceChat
 import cc.ysocial.shared.contract.ReplyTo
 
-data class PostAuthor(val displayName: String, val handle: String, val avatarUrl: String? = null)
+data class PostAuthor(
+    val displayName: String,
+    val handle: String,
+    val avatarUrl: String? = null,
+    /** The account's id; empty in samples. */
+    val id: String = "",
+)
 
 data class Post(
     val id: String,
@@ -24,12 +30,18 @@ data class Post(
     /** Whether the viewer had already liked / reposted it when it was loaded. */
     val liked: Boolean = false,
     val reposted: Boolean = false,
+    /** Whether the viewer had saved it when it was loaded. */
+    val saved: Boolean = false,
+    /** Whether its author had pinned it to their profile when it was loaded. */
+    val pinned: Boolean = false,
     /** The post this one replies to. */
     val parentId: String? = null,
     /** Who [parentId] is by, when it's visible. */
     val replyTo: ReplyTo? = null,
     /** When the text was last edited, or null if never. */
     val editedAt: Long? = null,
+    /** Until when the author can still edit the text. */
+    val editExpiresAt: Long? = null,
     val mentions: List<PostMention> = emptyList(),
     /** The `#topics` the server counted, lowercase. */
     val topics: List<String> = emptyList(),

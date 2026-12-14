@@ -69,6 +69,9 @@ class PostComposers(
     /** The reply to [postId] being written in [threadId]'s thread, if one was started. */
     fun replyInProgress(threadId: String, postId: String): PostComposerController? = replies[threadId to postId]
 
+    /** A composer for changing a post's text; the caller disposes it. */
+    fun edit(): PostComposerController = PostComposerController(context, apis, scope, draftsEnabled = false, canPost = canPost)
+
     /** Closes the thread of [threadId]: drops its unsent replies and what was uploaded for them. */
     fun endReplies(threadId: String) {
         replies.keys.filter { it.first == threadId }.forEach { key -> replies.remove(key)?.dispose() }

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import cc.ysocial.android.R
 import cc.ysocial.android.post.Post
+import cc.ysocial.android.post.menu.LocalPostMenu
 import cc.ysocial.shared.network.ApiError
 
 /**
@@ -12,8 +13,9 @@ import cc.ysocial.shared.network.ApiError
  */
 @Composable
 fun HomeFeedScreen(controller: HomeFeedController, compact: Boolean, outgoing: List<Post> = emptyList()) {
+    val menu = LocalPostMenu.current
     HomeScreen(
-        feed = outgoing.map { FeedItem(it) } + controller.items,
+        feed = outgoing.map { FeedItem(it) } + controller.items.filterNot { menu?.isDeleted(it.post) == true },
         // A new post of the viewer's: scroll up to it.
         scrollToTopKey = outgoing.firstOrNull()?.id,
         compact = compact,

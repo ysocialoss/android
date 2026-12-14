@@ -1,0 +1,329 @@
+package cc.ysocial.android.post.menu
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateMap
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import cc.ysocial.android.post.Post
+import cc.ysocial.android.post.PostInteractions
+import cc.ysocial.android.post.composer.PostComposerController
+import cc.ysocial.android.post.toPost
+import cc.ysocial.android.profile.ProfileFeed
+import cc.ysocial.shared.api.PostsApi
+import cc.ysocial.shared.api.ReportsApi
+import cc.ysocial.shared.composer.PostComposer
+import cc.ysocial.shared.contract.LegalCategory
+import cc.ysocial.shared.contract.ReportInput
+import cc.ysocial.shared.contract.ReportReason
+import cc.ysocial.shared.contract.ReportResult
+import cc.ysocial.shared.network.ApiError
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.launch
+
+/**
+ * The menu on a post and what it does: edit, delete and pin the viewer's own posts, save any post,
+ * and report other people's. It lives as long as the app, so an edit or report being written
+ * survives the screen being recreated.
+ *
+ * Lists keep the posts they loaded; what changed since is kept here by post id, so a post shows
+ * the same everywhere. Show a post as [current] says and leave out those [isDeleted].
+ */
+class PostMenuController(
+    private val posts: PostsApi,
+    private val reports: ReportsApi,
+    private val interactions: PostInteractions,
+    private val scope: CoroutineScope,
+    /** The text field of an edit, with its `#topic` and `@mention` suggestions. */
+    private val newComposer: () -> PostComposerController,
+) {
+    private var viewerId by mutableStateOf<String?>(null)
+
+    /** A post's saved or pinned state after the viewer changed it; [settledAt] is null while that's being sent. */
+    private data class Flag(val on: Boolean, val settledAt: Long? = null)
+
+    private val saved = mutableStateMapOf<String, Flag>()
+    private val pinned = mutableStateMapOf<String, Flag>()
+
+    /** Posts as the server returned them after an edit. */
+    private val edited = mutableStateMapOf<String, Post>()
+
+    /** Posts the viewer deleted, from the moment they confirmed; a failure takes them out again. */
+    var deleted by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    private val _deletions = MutableSharedFlow<String>(extraBufferCapacity = 8)
+
+    /** Ids of posts as the server has deleted them, so counts can be loaded again. */
+    val deletions: SharedFlow<String> = _deletions
+
+    /** The post whose menu is open. */
+    var menu by mutableStateOf<MenuTarget?>(null)
+        private set
+
+    /** The post waiting for the viewer to confirm deleting it. */
+    var confirmingDelete by mutableStateOf<Post?>(null)
+        private set
+
+    var editor by mutableStateOf<PostEditor?>(null)
+        private set
+
+    var report by mutableStateOf<PostReport?>(null)
+        private set
+
+    /** A report that was just sent, to thank for once; clear it with [consumeReportResult]. */
+    var reportResult by mutableStateOf<ReportResult?>(null)
+        private set
+
+    /** Starts over when someone else signs in: what's saved and whose posts are whose depends on the viewer. */
+    fun viewerChanged(id: String?) {
+        if (id == viewerId) return
+        viewerId = id
+        saved.clear()
+        pinned.clear()
+        menu = null
+        confirmingDelete = null
+        report = null
+        reportResult = null
+        closeEditor()
+    }
+
+    fun isMine(post: Post): Boolean = viewerId != null && post.author.id == viewerId
+
+    /** Whether [post] gets a menu: for approved viewers, once the server has the post. */
+    fun available(post: Post): Boolean = !post.pending && viewerId != null && interactions.canReply
+
+    /** [post] with what the viewer changed since it was loaded. */
+    fun current(post: Post): Post {
+        // A copy loaded after the edit (or a later edit elsewhere) is newer than ours.
+        val edit = edited[post.id]?.takeIf { (it.editedAt ?: 0) > (post.editedAt ?: 0) }
+        val isSaved = saved[post.id]?.on ?: post.saved
+        val isPinned = pinned[post.id]?.on ?: post.pinned
+        if (edit == null && isSaved == post.saved && isPinned == post.pinned) return post
+        return post.copy(
+            text = edit?.text ?: post.text,
+            editedAt = edit?.editedAt ?: post.editedAt,
+            mentions = edit?.mentions ?: post.mentions,
+            topics = edit?.topics ?: post.topics,
+            saved = isSaved,
+            pinned = isPinned,
+        )
+    }
+
+    /** Whether the viewer deleted [post], or the post it replies to, which takes its replies with it. */
+    fun isDeleted(post: Post): Boolean = post.id in deleted || (post.parentId != null && post.parentId in deleted)
+
+    /** A profile's tabs as they are now: without deleted posts, and the pinned post first. */
+    fun current(feed: ProfileFeed): ProfileFeed {
+        val (top, rest) = feed.posts.filterNot(::isDeleted).map(::current).partition { it.pinned }
+        return ProfileFeed(
+            posts = top + rest.sortedByDescending { it.createdAt },
+            replies = feed.replies.filterNot { isDeleted(it.reply) },
+            reposts = feed.reposts.filterNot { isDeleted(it.post) },
+        )
+    }
+
+    /**
+     * [loaded] came from the server, asked for at [since] ([System.nanoTime]): where it's newer than
+     * the viewer's last change here, it's right, e.g. after unpinning a post on the web.
+     */
+    fun onLoaded(loaded: List<Post>, since: Long) {
+        for (post in loaded) {
+            refresh(saved, post.id, post.saved, since)
+            refresh(pinned, post.id, post.pinned, since)
+        }
+    }
+
+    private fun refresh(flags: SnapshotStateMap<String, Flag>, id: String, on: Boolean, since: Long) {
+        val settledAt = flags[id]?.settledAt ?: return
+        if (settledAt - since < 0) flags[id] = Flag(on, settledAt)
+    }
+
+    /** [canPin] on the viewer's profile, where pinning shows. */
+    fun open(post: Post, canPin: Boolean) {
+        if (available(post)) menu = MenuTarget(post, canPin && isMine(post) && post.parentId == null)
+    }
+
+    fun closeMenu() {
+        menu = null
+    }
+
+    // ---- Save and pin ----
+
+    fun isSaving(post: Post): Boolean = saved[post.id]?.let { it.settledAt == null } == true
+
+    fun isPinning(post: Post): Boolean = pinned[post.id]?.let { it.settledAt == null } == true
+
+    fun toggleSaved(post: Post) {
+        if (isSaving(post)) return
+        toggle(saved, post.id, current(post).saved) { save ->
+            (if (save) posts.save(post.id) else posts.unsave(post.id)).saved
+        }
+    }
+
+    fun togglePinned(post: Post) {
+        if (isPinning(post)) return
+        toggle(pinned, post.id, current(post).pinned) { pin ->
+            val result = if (pin) posts.pin(post.id) else posts.unpin(post.id)
+            // A profile has one pinned post; this one took its place.
+            result.previousPinnedId?.let { pinned[it] = Flag(false, System.nanoTime()) }
+            result.pinned
+        }
+    }
+
+    /** Flips at once; corrected to the server's answer, or undone if it fails. */
+    private fun toggle(flags: SnapshotStateMap<String, Flag>, id: String, before: Boolean, send: suspend (Boolean) -> Boolean) {
+        val viewer = viewerId
+        flags[id] = Flag(!before)
+        scope.launch {
+            val after = try {
+                send(!before)
+            } catch (failure: ApiError) {
+                interactions.onError(failure)
+                before
+            }
+            if (viewer == viewerId) flags[id] = Flag(after, System.nanoTime())
+        }
+    }
+
+    // ---- Delete ----
+
+    fun askToDelete(post: Post) {
+        confirmingDelete = post
+    }
+
+    fun cancelDelete() {
+        confirmingDelete = null
+    }
+
+    /** Deletes the post being confirmed. It's gone at once, and comes back if that fails. */
+    fun confirmDelete() {
+        val post = confirmingDelete ?: return
+        confirmingDelete = null
+        deleted = deleted + post.id
+        scope.launch {
+            try {
+                posts.delete(post.id)
+            } catch (failure: ApiError) {
+                // Deleted already, e.g. on another device: that's what was asked for.
+                if (failure.status != 404) {
+                    deleted = deleted - post.id
+                    interactions.onError(failure)
+                    return@launch
+                }
+            }
+            _deletions.tryEmit(post.id)
+        }
+    }
+
+    // ---- Edit ----
+
+    /** The author can change the text for 15 minutes after posting. */
+    fun canEdit(post: Post): Boolean = isMine(post) && System.currentTimeMillis() < (post.editExpiresAt ?: 0)
+
+    fun edit(post: Post) {
+        val latest = current(post)
+        val composer = newComposer()
+        composer.onTextChange(TextFieldValue(latest.text, TextRange(latest.text.length)))
+        editor = PostEditor(latest, composer)
+    }
+
+    fun closeEditor() {
+        editor?.composer?.dispose()
+        editor = null
+    }
+
+    /** Saves the edit; the editor stays open until that worked, so nothing written is lost. */
+    fun saveEdit() {
+        val editing = editor ?: return
+        if (!editing.canSave) return
+        editing.saving = true
+        editing.error = null
+        scope.launch {
+            try {
+                val result = posts.edit(editing.post.id, editing.composer.text.text.trim())
+                edited[editing.post.id] = result.toPost()
+                if (editor === editing) closeEditor()
+            } catch (failure: ApiError) {
+                editing.error = failure
+            } finally {
+                editing.saving = false
+            }
+        }
+    }
+
+    // ---- Report ----
+
+    fun startReport(post: Post) {
+        report = PostReport(post)
+    }
+
+    fun closeReport() {
+        report = null
+    }
+
+    fun sendReport() {
+        val reporting = report ?: return
+        val input = reporting.input?.takeIf { it.isComplete } ?: return
+        if (reporting.sending) return
+        reporting.sending = true
+        reporting.error = null
+        scope.launch {
+            try {
+                val result = reports.reportPost(reporting.post.id, input)
+                reportResult = result
+                if (report === reporting) report = null
+            } catch (failure: ApiError) {
+                // Closed in the meantime: there's nowhere else to say it.
+                if (report === reporting) reporting.error = failure else interactions.onError(failure)
+            } finally {
+                reporting.sending = false
+            }
+        }
+    }
+
+    fun consumeReportResult() {
+        reportResult = null
+    }
+}
+
+/** The post a menu is open for, and whether it offers pinning. */
+data class MenuTarget(val post: Post, val canPin: Boolean)
+
+/** An edit being written. [post] is as it was when it started; [composer] holds the text. */
+class PostEditor(val post: Post, val composer: PostComposerController) {
+    var saving by mutableStateOf(false)
+        internal set
+    var error by mutableStateOf<ApiError?>(null)
+        internal set
+
+    /** Whether the post may be left without text. The server counts these, not quotes or voice chats. */
+    val hasAttachment: Boolean = post.attachments.hasMedia || post.attachments.poll != null
+
+    val changed: Boolean get() = composer.text.text.trim() != post.text.trim()
+
+    val canSave: Boolean get() = !saving && PostComposer.canSaveEdit(post.text, composer.text.text, hasAttachment)
+}
+
+/** A report being filled in. */
+class PostReport(val post: Post) {
+    var reason by mutableStateOf<ReportReason?>(null)
+    var details by mutableStateOf("")
+    var legalGround by mutableStateOf<LegalCategory?>(null)
+    var goodFaith by mutableStateOf(false)
+    var sending by mutableStateOf(false)
+        internal set
+    var error by mutableStateOf<ApiError?>(null)
+        internal set
+
+    val input: ReportInput? get() = reason?.let { ReportInput(it, details, legalGround, goodFaith) }
+    val canSend: Boolean get() = !sending && input?.isComplete == true
+}
+
+/** The app's [PostMenuController]; `null` in previews, where posts have no menu. */
+val LocalPostMenu = staticCompositionLocalOf<PostMenuController?> { null }

@@ -286,7 +286,7 @@ fun PostComposerDialog(
 
 /** The text field, one line high and growing with each new one; an inspiring quote stands in for the placeholder. */
 @Composable
-private fun ComposerTextField(
+internal fun ComposerTextField(
     controller: PostComposerController,
     enabled: Boolean,
     placeholder: String?,
