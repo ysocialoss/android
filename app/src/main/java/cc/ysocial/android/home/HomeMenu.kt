@@ -2,7 +2,6 @@ package cc.ysocial.android.home
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
@@ -30,6 +29,8 @@ import cc.ysocial.android.R
 import cc.ysocial.android.changelog.WhatsNew
 import com.composables.icons.lucide.R as LucideR
 import kotlinx.coroutines.launch
+import cc.ysocial.android.celebrations.LocalCelebrations
+import cc.ysocial.android.celebrations.Wordmark
 
 /** The web's header menu: the same entries in the same order. Pages the app doesn't have open in the browser. */
 enum class HomeMenuItem(@StringRes val label: Int, @DrawableRes val icon: Int, private val path: String?) {
@@ -64,10 +65,9 @@ fun HomeMenuDrawer(state: DrawerState, onSelect: (HomeMenuItem) -> Unit, content
                 modifier = Modifier.width(288.dp),
             ) {
                 Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    Image(
-                        painter = painterResource(R.drawable.wordmark),
-                        contentDescription = null,
-                        modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 16.dp),
+                    Wordmark(
+                        LocalCelebrations.current?.branding,
+                        Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp),
                     )
                     HomeMenuItem.entries.forEach { item ->
                         NavigationDrawerItem(

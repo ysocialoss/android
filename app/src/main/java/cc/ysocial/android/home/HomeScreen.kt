@@ -75,6 +75,14 @@ import com.composables.icons.lucide.R as LucideR
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import cc.ysocial.android.celebrations.LocalCelebrations
+import cc.ysocial.android.celebrations.Wordmark
+import cc.ysocial.android.celebrations.Branding
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import android.widget.Toast
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 
 // The web's mobile header is 4rem tall (min-h-16); compact, it shrinks like the nav (80%).
 private val HeaderHeight = 64.dp
@@ -315,6 +323,31 @@ private fun FeedError(message: String, onRetry: () -> Unit) {
     }
 }
 
+/** The wordmark. On a special day a tap says what it's about. */
+@Composable
+private fun HomeLogo(modifier: Modifier = Modifier) {
+    val branding = LocalCelebrations.current?.branding
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    val anniversary = stringResource(R.string.branding_anniversary_message)
+    val onClick: (() -> Unit)? = when {
+        branding == Branding.Anniversary -> {
+            { Toast.makeText(context, anniversary, Toast.LENGTH_LONG).show() }
+        }
+        branding?.url != null -> {
+            { uriHandler.openUri(branding.url) }
+        }
+        else -> null
+    }
+    Wordmark(
+        branding,
+        modifier.then(
+            if (onClick == null) Modifier
+            else Modifier.clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = branding?.let { stringResource(it.label) }, onClick = onClick),
+        ),
+    )
+}
+
 /**
  * Full-width header in the background colour: menu on the left, wordmark centred, search on the
  * right. After scrolling down it gets shorter and its content scales to 80%, like the nav.
@@ -348,11 +381,7 @@ private fun HomeHeader(
                 contentDescription = stringResource(R.string.menu),
             )
         }
-        Image(
-            painter = painterResource(R.drawable.wordmark),
-            contentDescription = stringResource(R.string.app_name),
-            modifier = contentScale,
-        )
+        HomeLogo(contentScale)
         IconButton(onClick = onSearchClick, modifier = Modifier.align(Alignment.CenterEnd).then(contentScale)) {
             Icon(
                 painter = painterResource(LucideR.drawable.lucide_ic_search),

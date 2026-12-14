@@ -1,4 +1,4 @@
-package cc.ysocial.android
+package cc.ysocial.android.celebrations
 
 import android.content.ComponentName
 import android.content.Context
@@ -6,22 +6,21 @@ import android.content.pm.PackageManager
 
 /**
  * Launcher icon variants, one per `<activity-alias>` in AndroidManifest.xml.
- * [id] matches the web's BrandingId (web/src/lib/branding.ts) so the server's
- * `/api/celebrations` `branding` value can be passed straight to [LauncherIcon.fromBranding].
+ * Which one shows follows the app's logo, see [Branding].
  */
-enum class LauncherIcon(val id: String?, private val alias: String) {
-    Default(null, "LauncherDefault"),
-    WorldCancerDay("world-cancer-day", "LauncherWorldCancerDay"),
-    BlackHistoryMonth("black-history-month", "LauncherBlackHistoryMonth"),
-    EarthDay("earth-day", "LauncherEarthDay"),
-    PrideMonth("pride-month", "LauncherPrideMonth");
+enum class LauncherIcon(private val alias: String) {
+    Default("LauncherDefault"),
+    WorldCancerDay("LauncherWorldCancerDay"),
+    BlackHistoryMonth("LauncherBlackHistoryMonth"),
+    EarthDay("LauncherEarthDay"),
+    PrideMonth("LauncherPrideMonth"),
+    Christmas("LauncherChristmas"),
+    Anniversary("LauncherAnniversary");
 
     private fun component(context: Context) =
         ComponentName(context.packageName, "${context.packageName}.$alias")
 
     companion object {
-        fun fromBranding(id: String?): LauncherIcon = entries.firstOrNull { it.id == id } ?: Default
-
         fun current(context: Context): LauncherIcon {
             val pm = context.packageManager
             return entries.firstOrNull { icon ->

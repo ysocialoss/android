@@ -144,6 +144,8 @@ import cc.ysocial.android.home.FollowingScreen
 import cc.ysocial.android.search.SearchScreen
 import cc.ysocial.android.post.SavedPostsScreen
 import cc.ysocial.android.settings.NavigationSettingsOverlay
+import cc.ysocial.android.celebrations.LocalCelebrations
+import cc.ysocial.android.ui.components.LocalEveStarSince
 
 // Same scrims enableEdgeToEdge() uses by default for 3-button navigation.
 private val LightNavScrim = android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
@@ -176,7 +178,11 @@ class MainActivity : ComponentActivity() {
                 val app = application as YsocialApp
                 OfflineNotice {
                 UpdateGate {
-                    CompositionLocalProvider(LocalPostMedia provides app.postMedia) {
+                    CompositionLocalProvider(
+                        LocalPostMedia provides app.postMedia,
+                        LocalCelebrations provides app.celebrations,
+                        LocalEveStarSince provides app.celebrations.today.eveStarSince,
+                    ) {
                         AuthGate(
                             session = session,
                             profiles = app.profiles,

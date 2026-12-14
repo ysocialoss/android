@@ -1387,4 +1387,24 @@
     <string name="navigation_up">Move up</string>
     <string name="navigation_down">Move down</string>
     <string name="navigation_reset">Restore defaults</string>
+    <string name="branding">Logo and wordmark</string>
+    <string name="branding_description">The app icon changes along with it. Saved on this device only.</string>
+    <string name="branding_automatic">Automatic</string>
+    <string name="branding_automatic_when">Switches on special days</string>
+    <string name="branding_today">Today: %1$s</string>
+    <string name="branding_main">Main logo</string>
+    <string name="branding_main_when">Always the regular one</string>
+    <string name="branding_world_cancer_day">World Cancer Day</string>
+    <string name="branding_world_cancer_day_when">February 4</string>
+    <string name="branding_earth_day">Earth Day</string>
+    <string name="branding_earth_day_when">April 22</string>
+    <string name="branding_black_history_month">Black History Month</string>
+    <string name="branding_black_history_month_when">February</string>
+    <string name="branding_pride_month">Pride Month</string>
+    <string name="branding_pride_month_when">June</string>
+    <string name="branding_christmas_eve">Merry Christmas</string>
+    <string name="branding_christmas_eve_when">December 24</string>
+    <string name="branding_anniversary">ysocial turns one month</string>
+    <string name="branding_anniversary_when">December 17</string>
+    <string name="branding_anniversary_message">It\'s ysocial\'s 1 month anniversary!</string>
 </resources>

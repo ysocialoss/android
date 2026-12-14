@@ -62,6 +62,8 @@ import coil3.svg.SvgDecoder
 import cc.ysocial.android.ui.AppSounds
 import cc.ysocial.android.dm.CallsController
 import cc.ysocial.shared.dm.DmCallsApi
+import cc.ysocial.android.celebrations.CelebrationsController
+import cc.ysocial.shared.api.CelebrationsApi
 
 /** Holds what lives as long as the process: the API client and the signed-in session. */
 class YsocialApp : Application(), SingletonImageLoader.Factory {
@@ -178,6 +180,10 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
         return (if (model.startsWith(maker, ignoreCase = true)) model else "$maker $model").take(60).ifBlank { "Android phone" }
     }
 
+    /** Seasons and special days: the logo, hats and the Advent calendar. */
+    lateinit var celebrations: CelebrationsController
+        private set
+
     override fun onCreate() {
         super.onCreate()
         val tokenStore = KeystoreTokenStore(this)
@@ -260,6 +266,7 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
         )
         notifications = NotificationsController(NotificationsApi(httpClient), scope)
         presence = PresenceController(PresenceApi(httpClient), scope)
+        celebrations = CelebrationsController(CelebrationsApi(httpClient), getSharedPreferences("celebrations", MODE_PRIVATE), scope)
         realtime = RealtimeController(
             liveFeed = LiveFeed(httpClient),
             dmSocket = DmSocket(httpClient, BuildConfig.API_URL),
@@ -275,10 +282,14 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
         // Realtime only while some screen of the app is visible; it catches up when it's back.
         // Per process, not per activity: the launcher aliases can briefly run a second instance.
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onStart(owner: LifecycleOwner) = realtime.start()
+            override fun onStart(owner: LifecycleOwner) {
+                realtime.start()
+                celebrations.start()
+            }
 
             override fun onStop(owner: LifecycleOwner) {
                 realtime.stop()
+                celebrations.stop(this@YsocialApp)
                 feedTracker.flush()
                 // Nothing shows what's playing once the app is gone, so it doesn't keep playing.
                 postMedia.audio.pause()
