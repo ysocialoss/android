@@ -61,6 +61,18 @@ class PostMenuController(
     var deleted by mutableStateOf<Set<String>>(emptySet())
         private set
 
+    /** Posts shown before that the server doesn't have anymore: deleted by their author, or hidden. */
+    var removed by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    /** Posts that were shown somewhere, the latest last, to find out which of them are gone. */
+    private val seen = LinkedHashSet<String>()
+
+    private val _changes = MutableSharedFlow<Set<String>>(extraBufferCapacity = 32)
+
+    /** Ids of posts that changed on the server: new replies, counts, edits or removed. */
+    val changes: SharedFlow<Set<String>> = _changes
+
     private val _deletions = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
     /** Ids of posts as the server has deleted them, so counts can be loaded again. */
@@ -129,7 +141,46 @@ class PostMenuController(
      * replies to, which takes its replies with it.
      */
     fun isHidden(post: Post): Boolean =
-        post.id in deleted || (post.parentId != null && post.parentId in deleted) || relations.isBlocked(post.author.id)
+        isGone(post.id) || post.parentId?.let(::isGone) == true || relations.isBlocked(post.author.id)
+
+    private fun isGone(id: String) = id in deleted || id in removed
+
+    /** [id] is on the screen. */
+    fun onShown(id: String) {
+        seen -= id
+        seen += id
+        if (seen.size > MAX_SEEN) seen -= seen.first()
+    }
+
+    /** Live updates: these posts changed. Those that are gone leave every list. */
+    fun onChanged(ids: List<String>) {
+        _changes.tryEmit(ids.toSet())
+        check(ids.filter { it in seen })
+    }
+
+    /** Changes may have been missed, e.g. in the background: asks about the posts shown last. */
+    fun recheck() = check(seen.toList().takeLast(RECHECKED))
+
+    private fun check(ids: List<String>) {
+        if (ids.isEmpty()) return
+        scope.launch {
+            for (chunk in ids.distinct().chunked(50)) {
+                val there = try {
+                    posts.states(chunk).posts
+                } catch (_: ApiError) {
+                    return@launch
+                }
+                val found = there.mapTo(HashSet()) { it.id }
+                val gone = chunk.filter { it !in found && !isGone(it) }
+                // A hidden post can come back.
+                removed = removed - found + gone
+                for (post in there.map { it.toPost() }) {
+                    if (post.editedAt != null && post.editedAt > (edited[post.id]?.editedAt ?: 0)) edited[post.id] = post
+                }
+                gone.forEach(_deletions::tryEmit)
+            }
+        }
+    }
 
     /** A profile's tabs as they are now: without deleted posts and blocked people's, and the pinned post first. */
     fun current(feed: ProfileFeed): ProfileFeed {
@@ -148,6 +199,7 @@ class PostMenuController(
      */
     fun onLoaded(loaded: List<Post>, since: Long) {
         for (post in loaded) {
+            onShown(post.id)
             refresh(saved, post.id, post.saved, since)
             refresh(pinned, post.id, post.pinned, since)
         }
@@ -315,6 +367,11 @@ class PostMenuController(
 
     fun consumeReportResult() {
         reportResult = null
+    }
+
+    private companion object {
+        const val MAX_SEEN = 1000
+        const val RECHECKED = 100
     }
 }
 

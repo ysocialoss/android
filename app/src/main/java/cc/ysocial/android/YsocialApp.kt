@@ -270,6 +270,7 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
             scope = scope,
             presence = presence,
             calls = calls,
+            postMenu = postMenu,
         )
         // Realtime only while some screen of the app is visible; it catches up when it's back.
         // Per process, not per activity: the launcher aliases can briefly run a second instance.

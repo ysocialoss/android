@@ -20,12 +20,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import cc.ysocial.android.presence.PresenceController
 import cc.ysocial.android.dm.CallsController
+import cc.ysocial.android.post.menu.PostMenuController
 
 /**
  * The realtime connections, open only while the app is in the foreground ([start] / [stop]):
  *
  * - The feed stream (`/api/live`, server-sent events) merges new posts into the home feeds,
- *   refreshes changed ones, and reads the session again when the account changes.
+ *   refreshes changed ones, takes deleted ones out everywhere ([PostMenuController]), and reads the session again when the account changes.
  * - The DM socket (`/api/dms/live`, WebSocket) for approved accounts: conversation, device and
  *   typing events go to [DmController]; [typing] sends this viewer's.
  * - New notifications aren't announced by either, so they're checked every [CHECK_MS], together
@@ -44,6 +45,7 @@ class RealtimeController(
     private val scope: CoroutineScope,
     private val presence: PresenceController,
     private val calls: CallsController,
+    private val postMenu: PostMenuController,
 ) {
     var feedConnected by mutableStateOf(false)
         private set
@@ -61,6 +63,7 @@ class RealtimeController(
         if (started) return
         started = true
         homeFeeds.mergeHead()
+        postMenu.recheck()
         connect()
         presence.start()
         checkJob = scope.launch {
@@ -102,8 +105,14 @@ class RealtimeController(
                         if (BuildConfig.DEBUG) Log.d(TAG, "Feed stream dropped", event.cause)
                     }
                     is LiveEvent.NewPost -> homeFeeds.onNewPost(event.parentId, event.reposted)
-                    is LiveEvent.Changed -> homeFeeds.onChanged(event.ids)
-                    LiveEvent.Resync -> homeFeeds.mergeHead()
+                    is LiveEvent.Changed -> {
+                        homeFeeds.onChanged(event.ids)
+                        postMenu.onChanged(event.ids)
+                    }
+                    LiveEvent.Resync -> {
+                        homeFeeds.mergeHead()
+                        postMenu.recheck()
+                    }
                     LiveEvent.Account, LiveEvent.Approval -> session.reloadQuietly()
                     LiveEvent.Waitlist -> Unit
                 }

@@ -39,6 +39,7 @@ import cc.ysocial.android.feed.TrackedPost
 import cc.ysocial.android.feed.trackSeen
 import cc.ysocial.shared.api.FeedEventType
 import cc.ysocial.android.ui.components.PaintedName
+import androidx.compose.runtime.LaunchedEffect
 
 internal val AvatarSize = 36.dp
 private val CardPadding = 12.dp
@@ -66,8 +67,10 @@ fun PostCard(
     whyShown: WhyShown? = null,
 ) {
     // Edited, saved or pinned since the list loaded it.
+    val menu = LocalPostMenu.current
+    LaunchedEffect(menu, post.id) { if (!post.pending) menu?.onShown(post.id) }
     @Suppress("NAME_SHADOWING")
-    val post = LocalPostMenu.current?.current(post) ?: post
+    val post = menu?.current(post) ?: post
     TrackedPost(post.id, post.author.handle) {
         TrackedCard(post, modifier, repostedBy, connectFromPrev, connectToNext, showReplyContext, onProfile, whyShown)
     }

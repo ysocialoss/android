@@ -65,6 +65,8 @@ import kotlinx.coroutines.launch
 import cc.ysocial.android.feed.TrackDetail
 import cc.ysocial.android.feed.LocalFeedPlace
 import cc.ysocial.android.ui.components.PaintedName
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 /** What the post view shows: the chain above the post, the post, and its replies as a tree. */
 private data class LoadedThread(
@@ -89,6 +91,8 @@ private fun LoadedThread.withReply(reply: Post): LoadedThread {
     while (end < replies.size && replies[end].second > depth) end++
     return copy(replies = replies.take(end) + (reply to depth + 1) + replies.drop(end))
 }
+
+private const val LIVE_DEBOUNCE_MS = 400L
 
 /** The thread without the [deleted] replies, those by [blocked] people, and everything below them. */
 private fun LoadedThread.without(deleted: Set<String>, blocked: Set<String>): LoadedThread {
@@ -146,6 +150,8 @@ fun PostScreen(
             throw cancel
         } catch (failure: ApiError) {
             error = failure
+            // Deleted while it was being read.
+            if (failure.status == 404) thread = null
         }
     }
 
@@ -165,10 +171,20 @@ fun PostScreen(
     // the counts.
     val menu = LocalPostMenu.current
     val deleted = menu?.deleted.orEmpty()
+    val removed = menu?.removed.orEmpty()
     val blocked = menu?.relations?.blocked.orEmpty()
     val gone = thread?.let { it.post.id in deleted || it.post.author.id in blocked || it.ancestors.any { above -> above.id in deleted } } == true
     LaunchedEffect(gone) { if (gone) onBack() }
     LaunchedEffect(postId, menu) { menu?.deletions?.collect { load() } }
+    // New replies and changed counts, one load for several at once.
+    LaunchedEffect(postId, menu) {
+        menu?.changes?.collectLatest { ids ->
+            val shown = thread ?: return@collectLatest
+            if (shown.post.id !in ids && shown.ancestors.none { it.id in ids } && shown.replies.none { it.first.id in ids }) return@collectLatest
+            delay(LIVE_DEBOUNCE_MS)
+            load()
+        }
+    }
     BackHandler(onBack = onBack)
 
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -192,8 +208,8 @@ fun PostScreen(
                 loaded != null -> Column(Modifier.fillMaxSize()) {
                     // Replies still being sent show (dimmed) where they'll end up.
                     val outgoing = interactions?.outgoingReplies.orEmpty()
-                    val shown = remember(loaded, outgoing, deleted, blocked) {
-                        outgoing.fold(loaded.without(deleted, blocked)) { acc, reply -> acc.withReply(reply) }
+                    val shown = remember(loaded, outgoing, deleted, removed, blocked) {
+                        outgoing.fold(loaded.without(deleted + removed, blocked)) { acc, reply -> acc.withReply(reply) }
                     }
                     val target = shown.replies.firstOrNull { it.first.id == replyTargetId }?.first ?: loaded.post
                     CompositionLocalProvider(
