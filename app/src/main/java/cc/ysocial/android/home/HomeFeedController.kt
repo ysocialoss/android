@@ -164,7 +164,9 @@ class HomeFeedController(
     }
 
     private fun FeedPage.toItems() = posts.map { post ->
-        FeedItem(post = post.toPost(), repostedBy = repostedBy[post.id]?.by?.toAuthor())
+        repostedBy[post.id].let { repost ->
+            FeedItem(post = post.toPost(), repostedBy = repost?.by?.toAuthor(), otherReposters = repost?.others ?: 0)
+        }
     }
 }
 

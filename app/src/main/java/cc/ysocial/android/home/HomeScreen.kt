@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.lerp
 import cc.ysocial.android.R
 import cc.ysocial.android.navigation.LocalFloatingNavPadding
 import cc.ysocial.android.post.PostCard
+import cc.ysocial.android.post.menu.WhyShown
 import cc.ysocial.android.ui.components.ProfileDivider
 import cc.ysocial.android.ui.theme.YsocialTheme
 import com.composables.icons.lucide.R as LucideR
@@ -113,7 +114,11 @@ fun HomeScreen(
                 contentPadding = PaddingValues(top = HeaderHeight, bottom = LocalFloatingNavPadding.current),
             ) {
                 items(feed, key = { "${it.post.id}-${it.repostedBy?.handle}" }) { item ->
-                    PostCard(post = item.post, repostedBy = item.repostedBy)
+                    PostCard(
+                        post = item.post,
+                        repostedBy = item.repostedBy,
+                        whyShown = WhyShown(item.repostedBy?.handle, item.otherReposters),
+                    )
                     ProfileDivider()
                 }
                 when {

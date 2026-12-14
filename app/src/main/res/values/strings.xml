@@ -496,6 +496,12 @@
     <string name="post_pinned">Pinned</string>
     <string name="save_post">Save post</string>
     <string name="unsave_post">Unsave post</string>
+    <string name="why_shown">Why am I seeing this?</string>
+    <string name="why_shown_latest">Latest shows every public post, newest first. Nothing about you is used to choose or order it.</string>
+    <string name="why_shown_repost">\@%1$s reposted it.</string>
+    <string name="why_shown_repost_more">\@%1$s reposted it (and %2$d more).</string>
+    <string name="why_shown_learn_more">Learn more in %1$s.</string>
+    <string name="why_shown_link">How the feed works</string>
     <string name="delete_post">Delete post</string>
     <string name="delete_post_title">Delete this post?</string>
     <string name="delete_post_body">This permanently deletes the post and all replies in its thread. This action cannot be undone.</string>

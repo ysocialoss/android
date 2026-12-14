@@ -70,6 +70,10 @@ class PostMenuController(
     var confirmingDelete by mutableStateOf<Post?>(null)
         private set
 
+    /** The answer to "Why am I seeing this?" being shown. */
+    var explaining by mutableStateOf<WhyShown?>(null)
+        private set
+
     var editor by mutableStateOf<PostEditor?>(null)
         private set
 
@@ -88,6 +92,7 @@ class PostMenuController(
         pinned.clear()
         menu = null
         confirmingDelete = null
+        explaining = null
         report = null
         reportResult = null
         closeEditor()
@@ -144,13 +149,23 @@ class PostMenuController(
         if (settledAt - since < 0) flags[id] = Flag(on, settledAt)
     }
 
-    /** [canPin] on the viewer's profile, where pinning shows. */
-    fun open(post: Post, canPin: Boolean) {
-        if (available(post)) menu = MenuTarget(post, canPin && isMine(post) && post.parentId == null)
+    /** [canPin] on the viewer's profile, where pinning shows; [whyShown] in a feed, for other people's posts. */
+    fun open(post: Post, canPin: Boolean, whyShown: WhyShown? = null) {
+        if (!available(post)) return
+        val mine = isMine(post)
+        menu = MenuTarget(post, canPin && mine && post.parentId == null, whyShown.takeIf { !mine })
     }
 
     fun closeMenu() {
         menu = null
+    }
+
+    fun explain(why: WhyShown) {
+        explaining = why
+    }
+
+    fun closeExplanation() {
+        explaining = null
     }
 
     // ---- Save and pin ----
@@ -292,8 +307,11 @@ class PostMenuController(
     }
 }
 
-/** The post a menu is open for, and whether it offers pinning. */
-data class MenuTarget(val post: Post, val canPin: Boolean)
+/** The post a menu is open for, whether it offers pinning, and why the post is there if it explains that. */
+data class MenuTarget(val post: Post, val canPin: Boolean, val whyShown: WhyShown? = null)
+
+/** Why a post is in the Latest feed: the handle of who reposted it, if anyone, and how many others did. */
+data class WhyShown(val repostedBy: String? = null, val otherReposters: Int = 0)
 
 /** An edit being written. [post] is as it was when it started; [composer] holds the text. */
 class PostEditor(val post: Post, val composer: PostComposerController) {

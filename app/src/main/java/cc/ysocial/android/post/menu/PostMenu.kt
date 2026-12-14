@@ -34,11 +34,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import cc.ysocial.android.BuildConfig
 import cc.ysocial.android.R
 import cc.ysocial.android.post.AvatarSize
 import cc.ysocial.android.post.Post
@@ -47,7 +54,12 @@ import kotlinx.coroutines.launch
 
 /** The "…" at the end of a post's name line. Takes up no more height than the line. */
 @Composable
-internal fun PostMenuButton(post: Post, canPin: Boolean = false, modifier: Modifier = Modifier) {
+internal fun PostMenuButton(
+    post: Post,
+    modifier: Modifier = Modifier,
+    canPin: Boolean = false,
+    whyShown: WhyShown? = null,
+) {
     val menu = LocalPostMenu.current ?: return
     if (!menu.available(post)) return
     Box(modifier.size(width = 28.dp, height = 20.dp), contentAlignment = Alignment.Center) {
@@ -55,7 +67,7 @@ internal fun PostMenuButton(post: Post, canPin: Boolean = false, modifier: Modif
             Modifier
                 .requiredSize(32.dp)
                 .clip(CircleShape)
-                .clickable(role = Role.Button) { menu.open(post, canPin) },
+                .clickable(role = Role.Button) { menu.open(post, canPin, whyShown) },
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -90,6 +102,7 @@ fun PostMenuHost(controller: PostMenuController, avatarUrl: String?) {
     controller.confirmingDelete?.let {
         DeletePostDialog(onConfirm = controller::confirmDelete, onDismiss = controller::cancelDelete)
     }
+    controller.explaining?.let { WhyShownDialog(it, onDismiss = controller::closeExplanation) }
     controller.editor?.let { PostEditorDialog(controller, it, avatarUrl) }
     controller.report?.let { ReportSheet(controller, it) }
     controller.reportResult?.let { result ->
@@ -107,8 +120,8 @@ fun PostMenuHost(controller: PostMenuController, avatarUrl: String?) {
 }
 
 /**
- * The web's drawer: on the viewer's own posts edit, pin, save and delete; on others' save and
- * report. A choice closes the sheet first, then runs.
+ * The web's drawer: on the viewer's own posts edit, pin, save and delete; on others' save,
+ * in a feed why it's there, and report. A choice closes the sheet first, then runs.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -149,6 +162,11 @@ private fun PostMenuSheet(controller: PostMenuController, target: MenuTarget) {
                 stringResource(if (post.saved) R.string.unsave_post else R.string.save_post),
                 enabled = !controller.isSaving(post),
             ) { choose { controller.toggleSaved(post) } }
+            target.whyShown?.let { why ->
+                MenuRow(LucideR.drawable.lucide_ic_info, stringResource(R.string.why_shown)) {
+                    choose { controller.explain(why) }
+                }
+            }
             HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
             if (mine) {
                 MenuRow(LucideR.drawable.lucide_ic_trash_2, stringResource(R.string.delete_post), destructive = true) {
@@ -200,6 +218,46 @@ private fun DeletePostDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
         },
     )
 }
+
+/** The web's answer for its Latest feed, the one the home tab shows. */
+@Composable
+private fun WhyShownDialog(why: WhyShown, onDismiss: () -> Unit) {
+    val reposter = why.repostedBy
+    val repost = when {
+        reposter == null -> null
+        why.otherReposters > 0 -> stringResource(R.string.why_shown_repost_more, reposter, why.otherReposters)
+        else -> stringResource(R.string.why_shown_repost, reposter)
+    }
+    val linkLabel = stringResource(R.string.why_shown_link)
+    val learnMore = stringResource(R.string.why_shown_learn_more, linkLabel)
+    val uriHandler = LocalUriHandler.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.why_shown)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(listOfNotNull(stringResource(R.string.why_shown_latest), repost).joinToString(" "))
+                Text(
+                    buildAnnotatedString {
+                        append(learnMore)
+                        val start = learnMore.indexOf(linkLabel)
+                        val link = LinkAnnotation.Clickable(
+                            tag = "feed",
+                            styles = TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline)),
+                        ) {
+                            runCatching { uriHandler.openUri(FEED_EXPLANATION_URL) }
+                            onDismiss()
+                        }
+                        addLink(link, start, start + linkLabel.length)
+                    },
+                )
+            }
+        },
+        confirmButton = { OutlinedButton(onClick = onDismiss, shape = ButtonShape) { Text(stringResource(R.string.close)) } },
+    )
+}
+
+private const val FEED_EXPLANATION_URL = "${BuildConfig.API_URL}/legal/feed?lang=en"
 
 internal val ButtonShape = RoundedCornerShape(10.dp)
 

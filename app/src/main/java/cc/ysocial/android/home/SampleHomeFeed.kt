@@ -7,7 +7,12 @@ import cc.ysocial.android.post.PostAuthor
 import cc.ysocial.android.profile.SampleProfileFeed
 
 /** A post in the home feed, and who reposted it if that's why it's there. */
-data class FeedItem(val post: Post, val repostedBy: PostAuthor? = null)
+data class FeedItem(
+    val post: Post,
+    val repostedBy: PostAuthor? = null,
+    /** How many more people than [repostedBy] reposted it. */
+    val otherReposters: Int = 0,
+)
 
 /**
  * Placeholder home feed until it's loaded from the API: the sample profile's posts plus a few

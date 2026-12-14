@@ -29,6 +29,7 @@ import cc.ysocial.android.R
 import cc.ysocial.android.post.menu.LocalPostMenu
 import cc.ysocial.android.post.menu.PinnedHeader
 import cc.ysocial.android.post.menu.PostMenuButton
+import cc.ysocial.android.post.menu.WhyShown
 import cc.ysocial.android.ui.components.UserAvatar
 
 internal val AvatarSize = 36.dp
@@ -43,6 +44,7 @@ internal val ActionPadding = 6.dp
  * thread line that joins a reply to the post above it. [showReplyContext] adds "Replying to
  * @handle" to replies, for lists that don't show the parent above them. [onProfile] is for the Posts
  * tab of a profile: the pinned post says so, and the viewer's own can be pinned.
+ * [whyShown] is for feeds: the menu then answers "Why am I seeing this?".
  */
 @Composable
 fun PostCard(
@@ -53,6 +55,7 @@ fun PostCard(
     connectToNext: Boolean = false,
     showReplyContext: Boolean = true,
     onProfile: Boolean = false,
+    whyShown: WhyShown? = null,
 ) {
     // Edited, saved or pinned since the list loaded it.
     @Suppress("NAME_SHADOWING")
@@ -111,7 +114,7 @@ fun PostCard(
                         )
                         if (post.editedAt != null && !post.pending) EditedButton(post.id, Modifier.align(Alignment.CenterVertically))
                     }
-                    PostMenuButton(post, canPin = onProfile, modifier = Modifier.padding(start = 8.dp))
+                    PostMenuButton(post, canPin = onProfile, whyShown = whyShown, modifier = Modifier.padding(start = 8.dp))
                 }
                 if (showReplyContext) post.replyTo?.let { ReplyContext(it.handle) }
                 PostBody(post = post, textStyle = PostTextStyle, modifier = Modifier.padding(top = 4.dp))
