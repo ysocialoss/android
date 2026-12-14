@@ -4,14 +4,10 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -50,30 +46,29 @@ private class CategoryStyle(
     val lightContent: Color,
     val darkSurface: Color,
     val darkContent: Color,
-    val rule: Color,
 )
 
 private val ChangelogCategory.style: CategoryStyle
     get() = when (this) {
         ChangelogCategory.New -> CategoryStyle(
             R.string.changelog_new, LucideR.drawable.lucide_ic_sparkles,
-            Color(0xFFD1FAE5), Color(0xFF065F46), Color(0xFF022C22), Color(0xFF6EE7B7), Color(0xFF10B981),
+            Color(0xFFD1FAE5), Color(0xFF065F46), Color(0xFF022C22), Color(0xFF6EE7B7),
         )
         ChangelogCategory.Improved -> CategoryStyle(
             R.string.changelog_improved, LucideR.drawable.lucide_ic_arrow_up,
-            Color(0xFFE0F2FE), Color(0xFF075985), Color(0xFF082F49), Color(0xFF7DD3FC), Color(0xFF0EA5E9),
+            Color(0xFFE0F2FE), Color(0xFF075985), Color(0xFF082F49), Color(0xFF7DD3FC),
         )
         ChangelogCategory.Fixed -> CategoryStyle(
             R.string.changelog_fixed, LucideR.drawable.lucide_ic_bug,
-            Color(0xFFFEF3C7), Color(0xFF92400E), Color(0xFF451A03), Color(0xFFFCD34D), Color(0xFFF59E0B),
+            Color(0xFFFEF3C7), Color(0xFF92400E), Color(0xFF451A03), Color(0xFFFCD34D),
         )
         ChangelogCategory.Removed -> CategoryStyle(
             R.string.changelog_removed, LucideR.drawable.lucide_ic_trash_2,
-            Color(0xFFFFE4E6), Color(0xFF9F1239), Color(0xFF4C0519), Color(0xFFFDA4AF), Color(0xFFF43F5E),
+            Color(0xFFFFE4E6), Color(0xFF9F1239), Color(0xFF4C0519), Color(0xFFFDA4AF),
         )
         ChangelogCategory.Technical -> CategoryStyle(
             R.string.changelog_technical, LucideR.drawable.lucide_ic_wrench,
-            Color(0xFFEDE9FE), Color(0xFF5B21B6), Color(0xFF2E1065), Color(0xFFC4B5FD), Color(0xFF8B5CF6),
+            Color(0xFFEDE9FE), Color(0xFF5B21B6), Color(0xFF2E1065), Color(0xFFC4B5FD),
         )
     }
 
@@ -85,7 +80,7 @@ internal fun releaseDate(millis: Long): String = DateFormat.getDateInstance(Date
 
 /**
  * One build as a card: its version (with a "Latest" badge on the newest) and date, then its
- * entries by category, each category with its coloured pill and a rule in that colour down the side.
+ * entries by category, each category with its coloured pill.
  */
 @Composable
 internal fun ReleaseCard(release: ChangelogRelease, latest: Boolean, modifier: Modifier = Modifier) {
@@ -162,18 +157,8 @@ private fun CategoryGroup(category: ChangelogCategory, entries: List<ChangelogEn
             Spacer(Modifier.width(6.dp))
             Text(stringResource(style.label), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = content)
         }
-        Row(modifier = Modifier.height(IntrinsicSize.Min)) {
-            Box(
-                modifier = Modifier
-                    .padding(start = 2.dp)
-                    .width(2.dp)
-                    .fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(style.rule.copy(alpha = 0.5f)),
-            )
-            Column(modifier = Modifier.padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                entries.forEach { EntryItem(it) }
-            }
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            entries.forEach { EntryItem(it) }
         }
     }
 }
