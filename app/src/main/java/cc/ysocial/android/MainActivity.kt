@@ -136,6 +136,10 @@ import com.composables.icons.lucide.R as LucideR
 import cc.ysocial.android.moderation.ModerationOverlay
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalUriHandler
+import cc.ysocial.android.share.SiteLinks
+import cc.ysocial.android.share.inApp
+import cc.ysocial.android.ui.OfflineNotice
 
 // Same scrims enableEdgeToEdge() uses by default for 3-button navigation.
 private val LightNavScrim = android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
@@ -166,6 +170,7 @@ class MainActivity : ComponentActivity() {
             }
             YsocialTheme(darkTheme = dark, oledBlack = appearance.oledDark) {
                 val app = application as YsocialApp
+                OfflineNotice {
                 UpdateGate {
                     CompositionLocalProvider(LocalPostMedia provides app.postMedia) {
                         AuthGate(
@@ -195,9 +200,11 @@ class MainActivity : ComponentActivity() {
                             presence = app.presence,
                             calls = app.calls,
                             opening = opening,
+                            onOpenLink = { opening = it },
                             onOpened = { opening = null },
                         )
                     }
+                }
                 }
             }
         }
@@ -217,7 +224,7 @@ class MainActivity : ComponentActivity() {
         val uri = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data ?: return
         if ((application as YsocialApp).session.handleRedirect(uri)) return
         // A link to the site.
-        opening = OpenTarget.of(uri.path.orEmpty()) ?: return
+        opening = uri.inApp() ?: return
     }
 }
 
@@ -254,6 +261,7 @@ private fun AuthGate(
     presence: PresenceController,
     calls: CallsController,
     opening: OpenTarget?,
+    onOpenLink: (OpenTarget) -> Unit,
     onOpened: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -442,7 +450,9 @@ private fun AuthGate(
     // Nothing over the tabs: what's under it isn't being read.
     val tabsVisible = postStack.isEmpty() && dm.openConversationId == null && !dm.settingsOpen && !savedOpen && !searchOpen &&
         !editProfileOpen && !blockedOpen && !changelogOpen && !newPostOpen && composers.quote == null
+    val browser = LocalUriHandler.current
     CompositionLocalProvider(
+        LocalUriHandler provides remember(browser) { SiteLinks(browser, onOpenLink) },
         LocalNamePaintsDisabled provides (active?.user?.namePaintsDisabled == true),
         LocalPresence provides presence,
         LocalCalls provides calls,

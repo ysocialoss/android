@@ -3,6 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Voice messages in Messages; asked for when the user first records one. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
@@ -63,7 +64,7 @@
                     android:scheme="ysocial" />
             </intent-filter>
             <!-- Links to the site. Android asks before using the app for them, or it's chosen in the settings. -->
-            <intent-filter>
+            <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
 
                 <category android:name="android.intent.category.DEFAULT" />

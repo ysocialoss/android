@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import cc.ysocial.android.R
 import com.composables.icons.lucide.R as LucideR
 import cc.ysocial.android.ui.theme.YsocialTheme
+import cc.ysocial.android.share.SiteLinksSetting
 
 /** The list of settings sections, with the build and source-code labels at the bottom. */
 @Composable
@@ -35,6 +36,7 @@ fun SettingsScreen(
                     onClick = { onSectionClick(section) },
                 )
             }
+            SiteLinksSetting()
             if (onSignOut != null) {
                 SettingsRow(
                     title = stringResource(R.string.sign_out),
