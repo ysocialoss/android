@@ -58,6 +58,7 @@ import cc.ysocial.shared.text.MessageEmbed
 import cc.ysocial.shared.text.MessageEmbeds
 import coil3.compose.AsyncImage
 import com.composables.icons.lucide.R as LucideR
+import cc.ysocial.android.ui.components.PaintedName
 
 private val CardShape = RoundedCornerShape(14.dp)
 private val CardWidth = 280.dp
@@ -132,7 +133,7 @@ private fun ProfileEmbedCard(embed: MessageEmbed.Profile, linked: LinkedProfile?
                     if (loading) {
                         TextPlaceholder("Display name", MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
                     } else if (name.isNotEmpty()) {
-                        Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        PaintedName(name, profile?.paint?.definition, star = profile?.eveStar, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                     val small = loading || name.isNotEmpty()
                     Text(

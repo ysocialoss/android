@@ -245,6 +245,17 @@ private fun TermsCheckbox(checked: Boolean, onCheckedChange: (Boolean) -> Unit) 
 @Composable
 private fun ErrorText(error: AuthError?) {
     if (error == null) return
+    Text(
+        text = authErrorMessage(error),
+        color = MaterialTheme.colorScheme.error,
+        style = MaterialTheme.typography.bodyMedium,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+internal fun authErrorMessage(error: AuthError): String {
     val message = when (error.code) {
         "invalid_handle" -> stringResource(R.string.error_invalid_handle)
         "invalid_profile" -> stringResource(R.string.error_invalid_profile)
@@ -253,13 +264,7 @@ private fun ErrorText(error: AuthError?) {
         "access_denied" -> stringResource(R.string.error_login_cancelled)
         else -> stringResource(R.string.error_generic)
     }
-    Text(
-        text = if (error.traceCode != null) "$message (${error.traceCode})" else message,
-        color = MaterialTheme.colorScheme.error,
-        style = MaterialTheme.typography.bodyMedium,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth(),
-    )
+    return if (error.traceCode != null) "$message (${error.traceCode})" else message
 }
 
 @Composable

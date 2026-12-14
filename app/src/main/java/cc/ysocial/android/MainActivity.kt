@@ -116,6 +116,7 @@ import cc.ysocial.android.feed.LocalFeedPlace
 import cc.ysocial.android.feed.FeedPlace
 import cc.ysocial.shared.api.FeedSurface
 import cc.ysocial.shared.api.FeedEventType
+import cc.ysocial.android.ui.components.LocalNamePaintsStill
 
 // Same scrims enableEdgeToEdge() uses by default for 3-button navigation.
 private val LightNavScrim = android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
@@ -363,6 +364,10 @@ private fun AuthGate(
     // Nothing over the tabs: what's under it isn't being read.
     val tabsVisible = postStack.isEmpty() && dm.openConversationId == null && !dm.settingsOpen && !savedOpen && !searchOpen &&
         !editProfileOpen && !blockedOpen && !changelogOpen && !newPostOpen && composers.quote == null
+    CompositionLocalProvider(
+        LocalNamePaintsDisabled provides (active?.user?.namePaintsDisabled == true),
+        LocalNamePaintsStill provides (active?.user?.namePaintAnimationsDisabled == true),
+    ) {
     VoiceChatHost(voiceChat, viewerId = active?.user?.id, onOpenProfile = openProfile) {
     Box(modifier = Modifier.fillMaxSize()) {
         CompositionLocalProvider(
@@ -378,7 +383,6 @@ private fun AuthGate(
             LocalPostTranslations provides translations,
             LocalVoiceChat provides voiceChat,
             LocalFeedTracker provides feedTracker,
-            LocalNamePaintsDisabled provides (active?.user?.namePaintsDisabled == true),
         ) {
             MainScreen(
                 appearance = appearance,
@@ -421,6 +425,7 @@ private fun AuthGate(
                 settingsContent = { section ->
                     AccountSection(
                         section = section,
+                        session = session,
                         account = account,
                         approved = dmAllowed,
                         apis = accountApis,
@@ -475,7 +480,6 @@ private fun AuthGate(
             LocalPostTranslations provides translations,
             LocalVoiceChat provides voiceChat,
             LocalFeedTracker provides feedTracker,
-            LocalNamePaintsDisabled provides (active?.user?.namePaintsDisabled == true),
         ) {
             // An open chat covers the tabs; posts and profiles opened from it go on top.
             val dmSession = dm.session
@@ -687,6 +691,7 @@ private fun AuthGate(
             whatsNew = changelog.whatsNew?.takeIf { readyForWhatsNew },
             onConfirm = changelog::confirm,
         )
+    }
     }
     }
 }

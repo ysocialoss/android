@@ -2,11 +2,9 @@ package cc.ysocial.android.settings
 
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -25,7 +23,7 @@ import androidx.compose.ui.semantics.role
 
 @Composable
 internal fun AppearanceSettingsContent(appearance: AppearanceSettings) {
-    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+    Column {
         SettingsGroupTitle(stringResource(R.string.theme))
         Column(modifier = Modifier.selectableGroup()) {
             ThemeMode.entries.forEach { mode ->

@@ -45,6 +45,7 @@ import cc.ysocial.shared.contract.BlockedUser
 import cc.ysocial.shared.network.ApiError
 import com.composables.icons.lucide.R as LucideR
 import androidx.compose.ui.semantics.contentDescription
+import cc.ysocial.android.ui.components.PaintedName
 
 /**
  * Who the viewer blocked, like the web's blocked accounts dialog. Someone unblocked here stays in
@@ -97,7 +98,7 @@ internal fun BlockedAccounts(relations: RelationsController) {
                         blocked = relations.isBlocked(user.id),
                         onClick = openProfile?.let { open -> { open(user.handle) } },
                         onToggle = { blocked ->
-                            relations.block(PostAuthor(user.displayName, user.handle, user.avatarUrl, user.id), !blocked)
+                            relations.block(PostAuthor(user.displayName, user.handle, user.avatarUrl, user.id, user.paint, user.eveStar), !blocked)
                         },
                     )
                     ProfileDivider()
@@ -119,12 +120,13 @@ private fun BlockedRow(user: BlockedUser, blocked: Boolean, onClick: (() -> Unit
     ) {
         UserAvatar(url = user.avatarUrl, modifier = Modifier.size(36.dp))
         Column(Modifier.weight(1f)) {
-            Text(
+            PaintedName(
                 user.displayName.ifBlank { user.handle },
+                user.paint?.definition,
+                star = user.eveStar,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 "@${user.handle}",

@@ -54,6 +54,7 @@ import com.composables.icons.lucide.R as LucideR
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import cc.ysocial.android.ui.components.PaintedName
 
 /** What searching for people by name has come to. */
 sealed interface PeopleResult {
@@ -113,12 +114,13 @@ fun PersonRow(
     ) {
         UserAvatar(person.avatarUrl, Modifier.size(40.dp))
         Column(Modifier.weight(1f)) {
-            Text(
+            PaintedName(
                 person.displayName.ifBlank { person.handle },
+                person.paint?.definition,
+                star = person.eveStar,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             val bio = person.bio?.trim()?.replace(Regex("\\s+"), " ").orEmpty()
             Text(

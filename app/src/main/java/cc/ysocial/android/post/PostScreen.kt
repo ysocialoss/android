@@ -64,6 +64,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import cc.ysocial.android.feed.TrackDetail
 import cc.ysocial.android.feed.LocalFeedPlace
+import cc.ysocial.android.ui.components.PaintedName
 
 /** What the post view shows: the chain above the post, the post, and its replies as a tree. */
 private data class LoadedThread(
@@ -288,12 +289,13 @@ internal fun FocusedPost(post: Post, connectFromPrev: Boolean) {
                 if (authorTap != null) AuthorMenu(authorTap)
             }
             Column(Modifier.weight(1f).then(toProfile)) {
-                Text(
+                PaintedName(
                     post.author.displayName,
+                    post.author.paint?.definition,
+                    star = post.author.eveStar,
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 Text("@" + post.author.handle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

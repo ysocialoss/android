@@ -76,6 +76,8 @@ import coil3.compose.AsyncImage
 import com.composables.icons.lucide.R as LucideR
 import cc.ysocial.android.feed.LocalTrackPost
 import cc.ysocial.shared.api.FeedEventType
+import cc.ysocial.android.ui.components.rememberNameSpans
+import cc.ysocial.shared.contract.PaintDefinition
 
 /**
  * A post's text: Markdown, links as chips with the site's icon and page title, highlighted
@@ -123,7 +125,7 @@ internal fun PostTextView(
     Column(modifier = modifier) {
         Collapsible(enabled = collapsible && size == null, lineHeight = textStyle.lineHeight) {
             Column {
-                val context = TextContext(postId, textStyle, details, sitesLoading, revealed, summary)
+                val context = TextContext(postId, textStyle, details, sitesLoading, revealed, summary, rememberNameSpans(textStyle, FontWeight.SemiBold))
                 blocks.forEachIndexed { index, block -> Block(block, "$index", context) }
             }
         }
@@ -140,6 +142,7 @@ private class TextContext(
     /** The spoilers that were tapped, by block path and position in the block. */
     val revealed: SnapshotStateList<String>,
     val summary: (cc.ysocial.shared.contract.Post) -> String,
+    val nameSpans: (PaintDefinition?, String) -> SpanStyle,
 )
 
 private val revealedSaver = androidx.compose.runtime.saveable.listSaver<SnapshotStateList<String>, String>(
@@ -339,7 +342,7 @@ private fun AnnotatedString.Builder.chipLabel(
             } else {
                 icon { UserAvatar(linked.author.avatarUrl, Modifier.size(16.dp)) }
                 val name = linked.author.displayName.ifBlank { "@${linked.author.handle}" }
-                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(name) }
+                withStyle(context.nameSpans(linked.author.paint?.definition, name)) { append(name) }
                 append(" / ")
                 append(shorten(context.summary(linked)))
             }

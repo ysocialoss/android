@@ -38,6 +38,7 @@ import cc.ysocial.android.feed.LocalTrackPost
 import cc.ysocial.android.feed.TrackedPost
 import cc.ysocial.android.feed.trackSeen
 import cc.ysocial.shared.api.FeedEventType
+import cc.ysocial.android.ui.components.PaintedName
 
 internal val AvatarSize = 36.dp
 private val CardPadding = 12.dp
@@ -120,12 +121,13 @@ private fun TrackedCard(
             Column(modifier = Modifier.weight(1f)) {
                 Row {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = post.author.displayName,
+                        PaintedName(
+                            post.author.displayName,
+                            post.author.paint?.definition,
+                            star = post.author.eveStar,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.alignByBaseline().weight(1f, fill = false).then(toProfile),
                         )
                         Text(

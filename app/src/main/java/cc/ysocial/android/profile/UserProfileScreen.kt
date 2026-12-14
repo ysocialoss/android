@@ -162,7 +162,7 @@ fun UserProfileScreen(
     // Blocked either way, following isn't possible; banned accounts can't be followed either.
     val canFollow = loaded != null && !isSelf && !loaded.blocking && !loaded.blockedBy && profile?.bannedAt == null
 
-    val person = profile?.let { PostAuthor(it.displayName, it.handle, it.avatarUrl, it.id) }
+    val person = profile?.let { PostAuthor(it.displayName, it.handle, it.avatarUrl, it.id, it.paint, it.eveStar) }
     val canBlock = person != null && relations?.canRelateTo(person) == true
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -171,6 +171,7 @@ fun UserProfileScreen(
                 modifier = Modifier.statusBarsPadding().navigationBarsPadding(),
                 displayName = profile?.displayName ?: handle,
                 paint = profile?.paint,
+                eveStar = profile?.eveStar,
                 handle = profile?.handle ?: handle,
                 avatarUrl = profile?.avatarUrl,
                 bannerUrl = profile?.bannerUrl,

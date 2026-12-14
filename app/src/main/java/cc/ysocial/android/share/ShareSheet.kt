@@ -74,6 +74,7 @@ import com.composables.icons.lucide.R as LucideR
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import cc.ysocial.android.ui.components.PaintedName
 
 /** What the share sheet shares: a [post] or a profile, as a link to its page. */
 data class ShareTarget(val link: String, val post: Post? = null) {
@@ -264,6 +265,7 @@ fun ShareSheet(
                         val state = sent[recipient.id]
                         Tile(
                             caption = if (state == true) stringResource(R.string.share_sent) else name(recipient),
+                            person = (recipient as? Recipient.Person)?.user?.takeIf { state != true },
                             selected = selected.any { it.id == recipient.id },
                             selectable = true,
                             enabled = state == null && !sending,
@@ -366,6 +368,8 @@ private fun shareLink(context: Context, link: String) {
 private fun Tile(
     caption: String,
     onClick: () -> Unit,
+    /** Whose name the caption is, for its paint. */
+    person: User? = null,
     selected: Boolean = false,
     /** Tapping picks it, rather than doing something. */
     selectable: Boolean = false,
@@ -399,7 +403,7 @@ private fun Tile(
                 }
             }
         }
-        Text(caption, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        PaintedName(caption, person?.paint?.definition, star = person?.eveStar, style = MaterialTheme.typography.labelSmall, maxLines = 1)
     }
 }
 

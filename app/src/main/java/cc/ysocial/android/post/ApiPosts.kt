@@ -35,4 +35,4 @@ fun ApiPost.toPost(): Post = Post(
     selfReply = selfReply?.toPost(),
 )
 
-fun User.toAuthor() = PostAuthor(displayName = displayName, handle = handle, avatarUrl = avatarUrl, id = id)
+fun User.toAuthor() = PostAuthor(displayName = displayName, handle = handle, avatarUrl = avatarUrl, id = id, paint = paint, eveStar = eveStar)

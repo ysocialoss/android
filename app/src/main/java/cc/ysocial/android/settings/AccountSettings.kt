@@ -139,6 +139,7 @@ private fun ProfileCard(account: SignedInAccount, profile: Profile?, onEdit: () 
                 PaintedName(
                     (profile?.displayName ?: account.displayName).ifBlank { account.handle },
                     profile?.paint?.definition,
+                    star = profile?.eveStar,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,

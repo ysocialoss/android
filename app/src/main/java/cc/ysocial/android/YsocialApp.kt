@@ -195,7 +195,7 @@ class YsocialApp : Application(), SingletonImageLoader.Factory {
             approved = { (session.state as? AuthState.Active)?.session?.pendingApproval != true },
             viewer = {
                 (session.state as? AuthState.Active)?.session?.user?.let {
-                    PostAuthor(displayName = it.displayName, handle = it.handle, avatarUrl = it.avatarUrl, id = it.id)
+                    PostAuthor(displayName = it.displayName, handle = it.handle, avatarUrl = it.avatarUrl, id = it.id, paint = it.paint, eveStar = it.eveStar)
                 }
             },
         )

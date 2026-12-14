@@ -20,7 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.ui.text.style.TextAlign
 
-/** One section's page. Appearance is the same for everyone; [content] shows the others, about the account. */
+/** One section's page. Appearance is the same for everyone; [content] shows what's about the account. */
 @Composable
 fun SettingsSectionScreen(
     section: SettingsSection,
@@ -30,10 +30,9 @@ fun SettingsSectionScreen(
     content: @Composable ColumnScope.(SettingsSection) -> Unit = {},
 ) {
     SettingsPage(title = stringResource(section.title), onBack = onBack, modifier = modifier) {
-        if (section == SettingsSection.Appearance) {
-            AppearanceSettingsContent(appearance)
-        } else {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()) { content(section) }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding()) {
+            if (section == SettingsSection.Appearance) AppearanceSettingsContent(appearance)
+            content(section)
         }
     }
 }

@@ -12,7 +12,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -20,6 +19,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import cc.ysocial.android.R
 import com.composables.icons.lucide.R as LucideR
+import cc.ysocial.android.ui.components.paintedSpan
 
 /** "whz reposted" above a post on the Reposts tab, lined up with the post text. */
 @Composable
@@ -36,9 +36,10 @@ internal fun RepostHeader(by: PostAuthor) {
             tint = color,
             modifier = Modifier.size(14.dp),
         )
+        val nameStyle = paintedSpan(by.paint?.definition, by.displayName, MaterialTheme.typography.bodySmall, FontWeight.Medium)
         Text(
             text = buildAnnotatedString {
-                withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append(by.displayName) }
+                withStyle(nameStyle) { append(by.displayName) }
                 append(" ")
                 append(stringResource(R.string.reposted))
             },

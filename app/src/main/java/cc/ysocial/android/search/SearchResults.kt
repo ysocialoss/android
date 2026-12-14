@@ -71,6 +71,7 @@ import com.composables.icons.lucide.R as LucideR
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import cc.ysocial.android.post.FeedPost
+import cc.ysocial.android.ui.components.PaintedName
 
 /** Posts matching [query] and [filters], under the best few people and topics in the All tab. */
 @Composable
@@ -231,12 +232,13 @@ private fun SearchUserRow(user: SearchUser, onClick: () -> Unit) {
     ) {
         UserAvatar(user.avatarUrl, Modifier.size(40.dp))
         Column(Modifier.weight(1f)) {
-            Text(
+            PaintedName(
                 user.displayName.ifBlank { user.handle },
+                user.paint?.definition,
+                star = user.eveStar,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 "@${user.handle} · ${pluralStringResource(R.plurals.search_followers, user.followerCount, user.followerCount)}",

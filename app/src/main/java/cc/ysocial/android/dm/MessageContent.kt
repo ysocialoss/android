@@ -72,6 +72,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import cc.ysocial.android.ui.components.PaintedName
+import cc.ysocial.shared.contract.User
 
 /** What a message bubble needs from its thread for attachments. */
 class MessageMedia(
@@ -322,7 +324,16 @@ private fun PollView(poll: MessagePoll, message: DmMessage, selfId: String, thre
 
 /** A quote of the message being replied to, above a bubble or the composer. */
 @Composable
-fun ReplyQuote(name: String, summary: String, modifier: Modifier = Modifier, onClose: (() -> Unit)? = null) {
+fun ReplyQuote(
+    name: String,
+    summary: String,
+    modifier: Modifier = Modifier,
+    /** Who wrote the quoted message, for their name's paint. */
+    author: User? = null,
+    /** In the composer: "Replying to" before the name. */
+    replying: Boolean = false,
+    onClose: (() -> Unit)? = null,
+) {
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
@@ -333,7 +344,17 @@ fun ReplyQuote(name: String, summary: String, modifier: Modifier = Modifier, onC
         Box(Modifier.width(3.dp).height(30.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.primary))
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f, fill = onClose != null)) {
-            Text(name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (replying) Text(stringResource(R.string.dm_replying_to), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                PaintedName(
+                    name,
+                    author?.paint?.definition,
+                    star = author?.eveStar,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            }
             Text(
                 summary.ifEmpty { stringResource(R.string.dm_message_unavailable) },
                 style = MaterialTheme.typography.bodySmall,

@@ -85,6 +85,7 @@ fun AccountProfileScreen(
     ProfileScreen(
         displayName = profile?.displayName ?: account.displayName,
         paint = profile?.paint,
+        eveStar = profile?.eveStar,
         handle = profile?.handle ?: account.handle,
         avatarUrl = profile?.avatarUrl ?: account.avatarUrl,
         bannerUrl = profile?.bannerUrl,
@@ -121,7 +122,7 @@ fun AccountProfileScreen(
 }
 
 internal fun ProfilePage.toFeed(): ProfileFeed {
-    val owner = PostAuthor(displayName = profile.displayName, handle = profile.handle, avatarUrl = profile.avatarUrl, id = profile.id)
+    val owner = PostAuthor(displayName = profile.displayName, handle = profile.handle, avatarUrl = profile.avatarUrl, id = profile.id, paint = profile.paint, eveStar = profile.eveStar)
     return ProfileFeed(
         // The pinned post may be older than the first page, or also be on it.
         posts = (listOfNotNull(pinnedPost) + posts).distinctBy { it.id }.map { it.toPost() },

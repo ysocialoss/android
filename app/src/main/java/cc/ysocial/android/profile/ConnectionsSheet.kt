@@ -51,6 +51,7 @@ import cc.ysocial.shared.network.ApiError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import cc.ysocial.android.ui.components.PaintedName
 
 /**
  * A drawer with [handle]'s followers and who they follow, on two swipeable tabs like the web's
@@ -245,12 +246,13 @@ private fun ConnectionRow(
     ) {
         UserAvatar(url = user.avatarUrl, modifier = Modifier.size(36.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = user.displayName.ifBlank { user.handle },
+            PaintedName(
+                user.displayName.ifBlank { user.handle },
+                user.paint?.definition,
+                star = user.eveStar,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = "@${user.handle}",

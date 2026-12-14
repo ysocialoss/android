@@ -94,6 +94,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import cc.ysocial.android.ui.components.PaintedName
 
 /** Quick reactions, like the web client's. */
 private val reactionChoices = listOf("👍", "❤️", "😂", "🎉", "😮", "🙏", "👀")
@@ -232,7 +233,14 @@ private fun ThreadHeader(context: ConversationContext?, onBack: () -> Unit, onIn
                 ConversationAvatar(context, Modifier.size(36.dp))
                 Spacer(Modifier.size(10.dp))
                 Column {
-                    Text(threadTitle(context), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    PaintedName(
+                        threadTitle(context),
+                        context.peer.paint?.definition.takeIf { !context.isGroup },
+                        star = context.peer.eveStar.takeIf { !context.isGroup },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
                     Text(
                         if (context.isGroup) stringResource(R.string.dm_member_count, context.members.size) else "@" + context.peer.handle,
                         style = MaterialTheme.typography.bodySmall,
@@ -465,9 +473,13 @@ private fun MessageRow(
             modifier = Modifier.weight(1f),
         ) {
             if (showName && !own) {
-                Text(
-                    context.nameOf(message.senderId) ?: stringResource(R.string.someone),
+                val sender = context.userOf(message.senderId)
+                PaintedName(
+                    sender?.displayName ?: stringResource(R.string.someone),
+                    sender?.paint?.definition,
+                    star = sender?.eveStar,
                     style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 12.dp, top = 4.dp),
                 )
@@ -479,6 +491,7 @@ private fun MessageRow(
                 if (payload.replyTo != null) {
                     ReplyQuote(
                         name = quoted?.let { context.nameOf(it.senderId) } ?: stringResource(R.string.someone),
+                        author = quoted?.let { context.userOf(it.senderId) },
                         summary = quoted?.payload?.summary().orEmpty(),
                         modifier = Modifier.widthIn(max = 260.dp),
                     )
@@ -824,7 +837,9 @@ private fun Composer(thread: ThreadController, context: ConversationContext, dm:
                 },
             )
             replying != null -> ReplyQuote(
-                name = stringResource(R.string.dm_replying_to, context.nameOf(replying.senderId) ?: stringResource(R.string.someone)),
+                name = context.nameOf(replying.senderId) ?: stringResource(R.string.someone),
+                author = context.userOf(replying.senderId),
+                replying = true,
                 summary = replying.payload?.summary().orEmpty(),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                 onClose = { thread.replyingTo = null },

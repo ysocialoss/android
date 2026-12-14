@@ -314,7 +314,7 @@
     <string name="dm_rename_group">Rename group</string>
     <string name="dm_replace_recovery">Make a new recovery key</string>
     <string name="dm_reply">Reply</string>
-    <string name="dm_replying_to">Replying to %1$s</string>
+    <string name="dm_replying_to">Replying to</string>
     <string name="dm_reset">Reset</string>
     <string name="dm_reset_body">Reset only if you\'ve lost access to every verified device and have no recovery key. This retires all previous chat devices and starts a new message history here. Your contacts will need to verify your new security code.</string>
     <string name="dm_reset_confirm">Your earlier messages can\'t be read anymore, on any device. This can\'t be undone.</string>
@@ -1089,4 +1089,13 @@
         <item quantity="one">#%1$s, %2$d post in the last 24 hours</item>
         <item quantity="other">#%1$s, %2$d posts in the last 24 hours</item>
     </plurals>
+    <string name="eve_star_paper">Paper star</string>
+    <string name="eve_star_tin">Tin star</string>
+    <string name="eve_star_gold">Golden star</string>
+    <string name="eve_star_crystal">Crystal star</string>
+    <string name="eve_star_guiding">Guiding star</string>
+    <string name="eve_star_label">%1$s, %2$d of %3$d advent doors opened in %4$d</string>
+    <string name="name_paints">Name paints</string>
+    <string name="name_paints_off">Disable name paints</string>
+    <string name="name_paints_still">Disable name paint animations</string>
 </resources>

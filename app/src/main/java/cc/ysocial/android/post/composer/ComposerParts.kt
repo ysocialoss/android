@@ -88,6 +88,7 @@ import coil3.compose.AsyncImage
 import com.composables.icons.lucide.R as LucideR
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
+import cc.ysocial.android.ui.components.PaintedName
 
 private val RingYellow = Color(0xFFE8C547)
 private val RingRed = Color(0xFFF0524A)
@@ -321,7 +322,7 @@ internal fun MentionSuggestions(users: List<User>, onPick: (User) -> Unit) {
                 UserAvatar(url = user.avatarUrl, modifier = Modifier.size(32.dp))
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(user.displayName, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    PaintedName(user.displayName, user.paint?.definition, star = user.eveStar, style = MaterialTheme.typography.bodyMedium, maxLines = 1,)
                     Text(
                         "@" + user.handle,
                         style = MaterialTheme.typography.bodySmall,
@@ -359,12 +360,13 @@ internal fun ComposerReplyContext(post: Post, modifier: Modifier = Modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             UserAvatar(url = post.author.avatarUrl, modifier = Modifier.size(24.dp))
             Spacer(Modifier.width(8.dp))
-            Text(
+            PaintedName(
                 post.author.displayName,
+                post.author.paint?.definition,
+                star = post.author.eveStar,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
             Text(
@@ -399,7 +401,7 @@ internal fun ComposerReplyContext(post: Post, modifier: Modifier = Modifier) {
 internal fun ComposerQuotePreview(post: Post, modifier: Modifier = Modifier) {
     val quoted = QuotedPost(
         id = post.id,
-        author = User(id = post.author.handle, handle = post.author.handle, displayName = post.author.displayName, avatarUrl = post.author.avatarUrl),
+        author = User(id = post.author.handle, handle = post.author.handle, displayName = post.author.displayName, avatarUrl = post.author.avatarUrl, paint = post.author.paint, eveStar = post.author.eveStar),
         content = post.text,
         createdAt = Instant.fromEpochMilliseconds(post.createdAt).toString(),
         imageIds = post.attachments.images.map { it.id },

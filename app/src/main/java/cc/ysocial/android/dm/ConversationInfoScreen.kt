@@ -52,6 +52,7 @@ import cc.ysocial.shared.dm.ConversationContext
 import cc.ysocial.shared.dm.DmCrypto
 import cc.ysocial.shared.dm.DmMember
 import com.composables.icons.lucide.R as LucideR
+import cc.ysocial.android.ui.components.PaintedName
 
 private const val GROUP_LIMIT = 10
 
@@ -98,7 +99,7 @@ fun ConversationInfoScreen(thread: ThreadController, context: ConversationContex
                 context.people.forEach { person ->
                     val root = person.directory?.root
                     ListItem(
-                        headlineContent = { Text(person.member.displayName) },
+                        headlineContent = { PaintedName(person.member.displayName, person.member.paint?.definition, star = person.member.eveStar, maxLines = 1) },
                         supportingContent = {
                             Text(
                                 root?.let { DmCrypto.formatCode(DmCrypto.fingerprint(it)) } ?: stringResource(R.string.dm_no_code),
@@ -219,7 +220,12 @@ private fun MemberRow(
         else -> null
     }
     ListItem(
-        headlineContent = { Text(member.displayName + if (self) " " + stringResource(R.string.dm_you) else "") },
+        headlineContent = {
+            Row {
+                PaintedName(member.displayName, member.paint?.definition, Modifier.weight(1f, fill = false), star = member.eveStar, maxLines = 1)
+                if (self) Text(" " + stringResource(R.string.dm_you))
+            }
+        },
         supportingContent = { Text(listOfNotNull("@" + member.handle, status).joinToString(" · ")) },
         leadingContent = { UserAvatar(member.avatarUrl, Modifier.size(40.dp)) },
         trailingContent = if (!canManage) null else {

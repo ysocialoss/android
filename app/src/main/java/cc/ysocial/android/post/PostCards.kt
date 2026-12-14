@@ -70,6 +70,7 @@ import androidx.compose.ui.semantics.role
 import cc.ysocial.android.voicechat.LocalVoiceChat
 import cc.ysocial.android.voicechat.VoiceChatStatus
 import cc.ysocial.android.voicechat.VoiceChatTarget
+import cc.ysocial.android.ui.components.PaintedName
 
 private val SmallText @Composable get() = MaterialTheme.typography.bodySmall
 private val Muted @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
@@ -189,12 +190,13 @@ internal fun QuotedPostCard(quote: PostQuote, modifier: Modifier = Modifier) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             UserAvatar(url = quoted.author.avatarUrl, modifier = Modifier.size(20.dp))
-            Text(
+            PaintedName(
                 quoted.author.displayName,
+                quoted.author.paint?.definition,
+                star = quoted.author.eveStar,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
             Text(
@@ -423,12 +425,13 @@ internal fun PostEmbedCard(href: String, post: ApiPost?, modifier: Modifier = Mo
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
+                    PaintedName(
                         post.author.displayName,
+                        post.author.paint?.definition,
+                        star = post.author.eveStar,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     Text(

@@ -14,6 +14,7 @@ import cc.ysocial.shared.contract.Session
 import cc.ysocial.shared.network.ApiError
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import cc.ysocial.shared.contract.SessionUser
 
 /** Where sign-in stands. The UI shows one screen per state. */
 sealed interface AuthState {
@@ -150,6 +151,31 @@ class SessionController(
     fun acceptTerms(version: String) = action {
         authApi.acceptTerms(version)
         loadSession()
+    }
+
+    /** Turning off other people's name paints, or their movement. Shown at once; put back if saving fails. */
+    fun setNamePaintsDisabled(disabled: Boolean) =
+        changeUser({ it.copy(namePaintsDisabled = disabled) }) { authApi.setNamePaintsDisabled(it, disabled) }
+
+    fun setNamePaintAnimationsDisabled(disabled: Boolean) =
+        changeUser({ it.copy(namePaintAnimationsDisabled = disabled) }) { authApi.setNamePaintAnimationsDisabled(it, disabled) }
+
+    private fun changeUser(change: (SessionUser) -> SessionUser, save: suspend (userId: String) -> Unit) {
+        val before = (state as? AuthState.Active)?.session?.user ?: return
+        action {
+            show(before.id, change)
+            try {
+                save(before.id)
+            } catch (error: ApiError) {
+                show(before.id) { before }
+                throw error
+            }
+        }
+    }
+
+    private fun show(userId: String, change: (SessionUser) -> SessionUser) {
+        val active = state as? AuthState.Active ?: return
+        if (active.session.user.id == userId) state = AuthState.Active(active.session.copy(user = change(active.session.user)))
     }
 
     fun signOut() {

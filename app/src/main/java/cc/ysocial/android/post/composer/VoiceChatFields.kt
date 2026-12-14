@@ -56,7 +56,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import cc.ysocial.android.R
@@ -68,6 +67,7 @@ import cc.ysocial.shared.api.FoundUser
 import cc.ysocial.shared.api.VoiceChatAudience
 import cc.ysocial.shared.composer.PostComposer
 import com.composables.icons.lucide.R as LucideR
+import cc.ysocial.android.ui.components.PaintedName
 
 /** Instead of the post, what a voice chat needs: a title, who can join, and the people invited. */
 @Composable
@@ -279,11 +279,12 @@ private fun InviteeChip(person: FoundUser, onRemove: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         UserAvatar(person.avatarUrl, Modifier.size(24.dp), CircleShape)
-        Text(
+        PaintedName(
             name,
+            person.paint?.definition,
+            star = person.eveStar,
             style = MaterialTheme.typography.labelMedium,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 128.dp),
         )
         Icon(painterResource(LucideR.drawable.lucide_ic_x), null, Modifier.size(13.dp))

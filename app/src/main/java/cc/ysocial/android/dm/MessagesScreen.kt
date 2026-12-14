@@ -65,6 +65,7 @@ import cc.ysocial.shared.dm.DeviceState
 import cc.ysocial.shared.dm.DmCrypto
 import cc.ysocial.shared.dm.InviteStatus
 import com.composables.icons.lucide.R as LucideR
+import cc.ysocial.android.ui.components.PaintedName
 
 /** Why the Messages tab can't show conversations, if it can't. */
 enum class MessagesAccess { SignedOut, Waitlisted, Allowed }
@@ -300,12 +301,13 @@ private fun ConversationRow(conversation: Conversation, selfId: String, typing: 
         }
         Spacer(Modifier.size(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
+            PaintedName(
+                title,
+                conversation.peer?.paint?.definition.takeIf { !conversation.isGroup },
+                star = conversation.peer?.eveStar.takeIf { !conversation.isGroup },
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = if (conversation.unread > 0) FontWeight.Bold else FontWeight.SemiBold,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             if (subtitle.isNotEmpty()) {
                 Text(

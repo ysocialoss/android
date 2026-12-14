@@ -45,7 +45,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -75,6 +74,7 @@ import cc.ysocial.shared.share.ShareLinks
 import com.composables.icons.lucide.R as LucideR
 import java.util.Calendar
 import kotlinx.coroutines.flow.distinctUntilChanged
+import cc.ysocial.android.ui.components.paintedSpan
 
 /**
  * The Activity tab, like the web's: what's new under Priority, then today's and older
@@ -246,9 +246,10 @@ private fun NotificationRow(item: SocialNotification, hideContent: Boolean, onOp
         }
         Column(Modifier.weight(1f)) {
             val action = stringResource(item.kind.text(item.onReply))
+            val nameStyle = paintedSpan(item.actor.paint?.definition, name, MaterialTheme.typography.bodyMedium, FontWeight.SemiBold)
             Text(
                 buildAnnotatedString {
-                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(name) }
+                    withStyle(nameStyle) { append(name) }
                     append(' ')
                     append(action)
                 },

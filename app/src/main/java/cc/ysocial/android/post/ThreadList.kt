@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.times
 import cc.ysocial.android.R
 import cc.ysocial.android.ui.components.UserAvatar
 import com.composables.icons.lucide.R as LucideR
+import cc.ysocial.android.ui.components.PaintedName
 
 /** How far each level of replies is indented. */
 private val LevelIndent = 28.dp
@@ -260,12 +261,13 @@ private fun CollapsedReply(row: ThreadRow.Reply, onClick: () -> Unit) {
     ) {
         Icon(painterResource(LucideR.drawable.lucide_ic_chevrons_up_down), null, Modifier.size(16.dp), tint = muted)
         UserAvatar(row.post.author.avatarUrl, Modifier.size(20.dp))
-        Text(
+        PaintedName(
             row.post.author.displayName,
+            row.post.author.paint?.definition,
+            star = row.post.author.eveStar,
             style = style,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
         Text(pluralStringResource(R.plurals.post_replies_hidden, row.replies, row.replies), style = style, color = muted, maxLines = 1)

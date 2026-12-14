@@ -65,6 +65,7 @@ import cc.ysocial.shared.network.ApiError
 import com.composables.icons.lucide.R as LucideR
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import cc.ysocial.android.ui.components.PaintedName
 
 /** "Activity" in the post view's header: opens who liked, reposted, quoted and voted. */
 @Composable
@@ -271,12 +272,13 @@ private fun ActivityRow(user: PostActivityUser, onClick: () -> Unit) {
     ) {
         UserAvatar(user.avatarUrl, Modifier.size(36.dp))
         Column(Modifier.weight(1f)) {
-            Text(
+            PaintedName(
                 user.displayName.ifBlank { user.handle },
+                user.paint?.definition,
+                star = user.eveStar,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 "@${user.handle}",

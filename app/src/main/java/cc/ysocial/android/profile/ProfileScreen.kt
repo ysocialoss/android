@@ -63,12 +63,14 @@ import java.util.GregorianCalendar
 import androidx.compose.ui.semantics.contentDescription
 import cc.ysocial.android.ui.components.PaintedName
 import cc.ysocial.shared.contract.Paint
+import cc.ysocial.shared.contract.EveStar
 
 @Composable
 fun ProfileScreen(
     modifier: Modifier = Modifier,
     displayName: String = "whz",
     paint: Paint? = null,
+    eveStar: EveStar? = null,
     handle: String = "whz",
     avatarUrl: String? = null,
     bannerUrl: String? = null,
@@ -227,6 +229,7 @@ fun ProfileScreen(
                     PaintedName(
                         name = displayName,
                         paint = paint?.definition,
+                        star = eveStar,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
                     )

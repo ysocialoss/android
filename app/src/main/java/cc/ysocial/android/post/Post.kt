@@ -9,6 +9,8 @@ import cc.ysocial.shared.contract.PostSong
 import cc.ysocial.shared.contract.PostVoice
 import cc.ysocial.shared.contract.PostVoiceChat
 import cc.ysocial.shared.contract.ReplyTo
+import cc.ysocial.shared.contract.EveStar
+import cc.ysocial.shared.contract.Paint
 
 data class PostAuthor(
     val displayName: String,
@@ -16,6 +18,8 @@ data class PostAuthor(
     val avatarUrl: String? = null,
     /** The account's id; empty in samples. */
     val id: String = "",
+    val paint: Paint? = null,
+    val eveStar: EveStar? = null,
 )
 
 data class Post(

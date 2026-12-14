@@ -17,6 +17,7 @@ import cc.ysocial.android.push.PushController
 import cc.ysocial.android.R
 import cc.ysocial.shared.contract.Profile
 import cc.ysocial.shared.network.ApiError
+import cc.ysocial.android.auth.SessionController
 
 /**
  * A section of the settings that's about the signed-in account. Waiting for approval, an account
@@ -25,6 +26,7 @@ import cc.ysocial.shared.network.ApiError
 @Composable
 fun AccountSection(
     section: SettingsSection,
+    session: SessionController,
     account: SignedInAccount?,
     approved: Boolean,
     apis: AccountApis,
@@ -42,6 +44,7 @@ fun AccountSection(
 ) {
     val waiting = !approved && (section == SettingsSection.Connections || section == SettingsSection.Notifications)
     when {
+        section == SettingsSection.Appearance -> AccountAppearance(session)
         account == null -> SettingsClosed(stringResource(R.string.settings_sign_in), onSignIn)
         waiting -> SettingsClosed(stringResource(R.string.settings_waitlist))
         section == SettingsSection.Account -> {
